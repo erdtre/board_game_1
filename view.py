@@ -2,30 +2,30 @@
 
 用法
 ----
-    python view.py               # 默认场景 data/scenarios/field.json
+    python view.py               # 默认场景
     python view.py field
 
 操作
 ----
-    左键点单位      选中
-    左键点空地      走过去（1 米 = 1 点行动力，走不动会提示）
-    1..9            切换选中的技能（决定射程圈）
-    左键点敌方      用当前技能攻击
-    空格            结束当前单位行动
-    R               重开
-    ESC             退出
+    0            切到「移动」模式（点空地走过去）
+    1..4         切到对应技能（点敌人施放）
+    方向键        移动 1 米（Shift+方向 0.25 米）
+    空格          结束当前单位行动
+    Tab           查看下一个单位（只是看，不能替它行动）
+    左键          点单位=查看 / 在技能模式下点敌人=攻击
+    R / ESC       重开 / 退出
 
 设计边界
 --------
-- 这个文件**不含规则**：伤害、判定、行动力全由 `engine/` 算。
-- 引擎不知道 pygame 的存在；换渲染器不用动引擎。
-- 障碍、寻路、碰撞切片：现在只有"目标点不能离别的单位太近"这一条。
+- 这个文件**不含规则**：伤害、斩杀率、射程全靠 engine/。
+- 引擎不知道 pygame 的存在，换渲染器不用动引擎。
 """
 
 from __future__ import annotations
 
 import math
 import os
+import random
 import sys
 from pathlib import Path
 
@@ -36,11 +36,11 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from engine import actions  # noqa: E402
-from engine.checks import death_probability  # noqa: E402
 from engine.factions import outcome  # noqa: E402
 from engine.geometry import unit_xy  # noqa: E402
+from engine.preview import skill_preview  # noqa: E402
 from engine.scenario import load_scenario  # noqa: E402
-from engine.skill import distance_m, load_skills  # noqa: E402
+from engine.skill import load_skills  # noqa: E402
 from engine.tags import load_tags  # noqa: E402
 from engine.turn import (  # noqa: E402
     begin_round,
@@ -52,9 +52,9 @@ from engine.turn import (  # noqa: E402
 
 DATA = ROOT / "data"
 
-SCALE = 28.0            # 每米多少像素
+SCALE = 28.0
 MARGIN = 36
-PANEL = 280
+PANEL = 300
 FPS = 60
 
 RED = (206, 78, 78)
@@ -65,8 +65,9 @@ BG = (26, 28, 32)
 GRID = (44, 48, 55)
 GRID_MAJOR = (58, 64, 74)
 TEXT = (222, 226, 232)
-DIM = (150, 158, 170)
+DIM = (140, 148, 160)
 ACCENT = (240, 190, 90)
+DANGER = (226, 120, 100)
 
 
 def side_color(side: str):
@@ -79,13 +80,14 @@ class View:
         self.skills = load_skills(DATA / "skills")
         self.book = load_tags(DATA / "tags")
         self.state = load_scenario(DATA / "scenarios" / f"{scenario}.json", DATA)
-        begin_round(self.state, rng=__import__("random").Random(), book=self.book)
+        begin_round(self.state, rng=random.Random(), book=self.book)
         begin_turn(self.state, self.book)
 
         active = self.active()
         self.selected: str | None = active.id if active is not None else None
-        self.skill_index = 0
-        self.hover_cell_pos: tuple[float, float] | None = None
+        # "move" 或技能 id。**点敌人之前必须明确选一样东西**，不再自动挑技能
+        self.mode: str = "move"
+        self.hover_pos: tuple[int, int] | None = None
         self.trail: list[tuple[tuple[float, float], tuple[float, float]]] = []
         self.message = ""
         self.message_timer = 0
@@ -93,7 +95,7 @@ class View:
         pygame.init()
         pygame.display.set_caption("战棋 · 自由移动原型")
         width = int(24 * SCALE + MARGIN * 2 + PANEL)
-        height = int(24 * SCALE + MARGIN * 2 + 90)
+        height = int(24 * SCALE + MARGIN * 2 + 96)
         self.screen = pygame.display.set_mode((width, height))
         self.clock = pygame.time.Clock()
         self.font = self._font(15)
@@ -109,13 +111,13 @@ class View:
             return pygame.font.Font(path, size)
         return pygame.font.SysFont(None, size + 2)
 
-    def to_screen(self, xy: tuple[float, float]) -> tuple[int, int]:
+    def to_screen(self, xy) -> tuple[int, int]:
         return (int(MARGIN + xy[0] * SCALE), int(MARGIN + xy[1] * SCALE))
 
-    def to_world(self, screen_pos: tuple[int, int]) -> tuple[float, float]:
-        return ((screen_pos[0] - MARGIN) / SCALE, (screen_pos[1] - MARGIN) / SCALE)
+    def to_world(self, pos) -> tuple[float, float]:
+        return ((pos[0] - MARGIN) / SCALE, (pos[1] - MARGIN) / SCALE)
 
-    def unit_at_screen(self, pos: tuple[int, int], radius_px: float = 14):
+    def unit_at_screen(self, pos, radius_px: float = 15):
         for unit in self.state.units.values():
             if not unit.standing:
                 continue
@@ -141,24 +143,50 @@ class View:
         return unit
 
     def current_skill(self):
-        unit = self.selected_unit()
-        if unit is None or not unit.skill_ids:
+        if self.mode == "move":
             return None
-        idx = min(self.skill_index, len(unit.skill_ids) - 1)
-        return self.skills.get(unit.skill_ids[idx])
+        return self.skills.get(self.mode)
+
+    def is_active(self, unit) -> bool:
+        active = self.active()
+        return active is not None and unit.id == active.id
 
     def say(self, text: str) -> None:
         self.message = text
-        self.message_timer = 150
+        self.message_timer = 180
+
+    # ---------- 模式 ----------
+
+    def choose_move(self) -> None:
+        self.mode = "move"
+        self.say("移动模式：点空地或按方向键")
+
+    def choose_skill(self, index: int) -> None:
+        unit = self.active()
+        if unit is None:
+            self.say("现在没有可行动的单位")
+            return
+        if index >= len(unit.skill_ids):
+            self.say(f"{unit.name or unit.id} 只有 {len(unit.skill_ids)} 个技能")
+            return
+        sid = unit.skill_ids[index]
+        skill = self.skills.get(sid)
+        if skill is None:
+            self.say(f"技能 {sid} 不存在")
+            return
+        self.mode = sid
+        cost = actions.skill_cost(unit, skill, self.book)
+        self.say(f"已选 {skill.name}（{cost}AP，射程 {skill.reach or 0:g} 米）")
 
     # ---------- 动作 ----------
 
-    def try_move(self, world_pos: tuple[float, float]) -> None:
-        unit = self.selected_unit()
+    def try_move(self, world_pos) -> None:
+        unit = self.active()
         if unit is None:
+            self.say("现在没有可行动的单位")
             return
-        if unit.id != self.active().id if self.active() else True:
-            self.say("现在不是它的回合")
+        if self.mode != "move":
+            self.say("正在瞄准技能。按 0 切回移动")
             return
         here = unit_xy(self.state.board, unit)
         result = actions.move_to(self.state, unit.id, world_pos[0], world_pos[1])
@@ -168,46 +196,32 @@ class View:
         self.trail.append((here, unit_xy(self.state.board, unit)))
 
     def try_attack(self, target) -> None:
-        unit = self.selected_unit()
+        unit = self.active()
+        if unit is None or target is None:
+            return
         skill = self.current_skill()
-        if unit is None or skill is None or target is None:
+        if skill is None:
+            self.say("先按 1–4 选一个技能，再点敌人")
             return
-        if self.active() is not None and unit.id != self.active().id:
-            self.say("现在不是它的回合")
+        preview = skill_preview(self.state, unit.id, skill, target.cell)
+        if not preview.ok:
+            self.say(preview.reason)
             return
-        base = sum(
-            float(e.get("amount", 0))
-            for e in skill.effects
-            if e.get("op") == "damage_add" and float(e.get("amount", 0)) > 0
-        )
-        gap = distance_m(self.state, unit, target.cell)
-        predicted = base * skill.power_scale(gap)
         result = actions.use_skill(
             self.state, unit.id, skill, target.cell, book=self.book
         )
         if not result:
             self.say(result.reason)
             return
-        self.say(f"{skill.name}：{gap:.1f} 米，预计 {predicted:.1f} 伤害")
-
-    def select_next(self) -> None:
-        units = [u for u in self.state.units.values() if u.standing]
-        if not units:
-            return
-        if self.selected in [u.id for u in units]:
-            idx = [u.id for u in units].index(self.selected)
-            self.selected = units[(idx + 1) % len(units)].id
-        else:
-            self.selected = units[0].id
-        self.skill_index = 0
+        self.say(
+            f"{skill.name}：{preview.distance_m:.1f} 米，"
+            f"{preview.damage:.1f} 伤害，斩杀率 {preview.chance or 0:.1%}"
+        )
+        self.mode = "move"
 
     def nudge(self, dx: float, dy: float) -> None:
-        unit = self.selected_unit()
+        unit = self.active()
         if unit is None:
-            return
-        active = self.active()
-        if active is not None and unit.id != active.id:
-            self.say("现在不是它的回合")
             return
         here = unit_xy(self.state.board, unit)
         result = actions.move_to(self.state, unit.id, here[0] + dx, here[1] + dy)
@@ -219,19 +233,31 @@ class View:
     def end_turn(self) -> None:
         end_turn(self.state, self.book)
         nxt = begin_turn(self.state, self.book)
-        if nxt is not None:
-            self.selected = nxt.id
-            self.skill_index = 0
-        else:
-            self.selected = None
-        self.trail.clear()
-        if is_round_over(self.state):
-            begin_round(self.state, rng=__import__("random").Random(), book=self.book)
+        if nxt is None and is_round_over(self.state):
+            begin_round(self.state, rng=random.Random(), book=self.book)
             begin_turn(self.state, self.book)
-            active = self.active()
-            if active is not None:
-                self.selected = active.id
-                self.skill_index = 0
+            nxt = self.active()
+        self.selected = nxt.id if nxt is not None else None
+        self.mode = "move"
+        self.trail.clear()
+        if nxt is not None:
+            self.say(f"轮到 {nxt.name or nxt.id}")
+
+    def inspect_next(self) -> None:
+        units = [
+            u for u in self.state.units.values()
+            if u.standing and getattr(u, "kind", "combatant") == "combatant"
+        ]
+        if not units:
+            return
+        ids = [u.id for u in units]
+        if self.selected in ids:
+            self.selected = units[(ids.index(self.selected) + 1) % len(units)].id
+        else:
+            self.selected = units[0].id
+        unit = self.selected_unit()
+        if unit is not None and not self.is_active(unit):
+            self.say("只是查看 —— 现在不是它的回合")
 
     # ---------- 绘制 ----------
 
@@ -245,33 +271,10 @@ class View:
             pygame.draw.line(self.screen, color, (x, area.top), (x, area.bottom))
             pygame.draw.line(self.screen, color, (area.left, y), (area.right, y))
         pygame.draw.rect(self.screen, (70, 78, 90), area, 1)
-
         for m in range(0, 25, 4):
             label = self.font_small.render(f"{m}m", True, DIM)
             self.screen.blit(label, (int(MARGIN + m * SCALE) + 2, area.bottom + 2))
             self.screen.blit(label, (area.left - 26, int(MARGIN + m * SCALE) - 7))
-
-    def draw_range(self) -> None:
-        unit = self.selected_unit()
-        skill = self.current_skill()
-        if unit is None or skill is None or skill.reach is None:
-            return
-        xy = unit_xy(self.state.board, unit)
-        if xy is None:
-            return
-        cx, cy = self.to_screen(xy)
-        radius = int(skill.reach * SCALE)
-        overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
-        for i in range(6, 0, -1):
-            pygame.draw.circle(
-                overlay, (90, 150, 220, 10), (cx, cy), int(radius * i / 6), 0
-            )
-        pygame.draw.circle(overlay, (120, 180, 240, 90), (cx, cy), radius, 2)
-        self.screen.blit(overlay, (0, 0))
-        label = self.font_small.render(
-            f"{skill.name} 射程 {skill.reach:g}m", True, (150, 200, 245)
-        )
-        self.screen.blit(label, (cx + 8, cy - radius - 16))
 
     def draw_zones(self) -> None:
         overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
@@ -291,11 +294,31 @@ class View:
                 rgb = (120, 110, 90)
             else:
                 rgb = (120, 140, 170)
-            pygame.draw.circle(overlay, (rgb[0], rgb[1], rgb[2], 46), (cx, cy), radius)
-            pygame.draw.circle(overlay, (rgb[0], rgb[1], rgb[2], 120), (cx, cy), radius, 2)
+            pygame.draw.circle(overlay, (rgb[0], rgb[1], rgb[2], 40), (cx, cy), radius)
+            pygame.draw.circle(overlay, (rgb[0], rgb[1], rgb[2], 110), (cx, cy), radius, 2)
             label = self.font_small.render(zone.name or zone.id, True, rgb)
-            overlay.blit(label, (cx - label.get_width() // 2, cy - 10))
+            overlay.blit(label, (cx - label.get_width() // 2, cy))
         self.screen.blit(overlay, (0, 0))
+
+    def draw_range(self) -> None:
+        unit = self.active()
+        skill = self.current_skill()
+        if unit is None or skill is None or skill.reach is None:
+            return
+        xy = unit_xy(self.state.board, unit)
+        if xy is None:
+            return
+        cx, cy = self.to_screen(xy)
+        radius = int(skill.reach * SCALE)
+        overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        for i in range(6, 0, -1):
+            pygame.draw.circle(overlay, (90, 150, 220, 10), (cx, cy), int(radius * i / 6))
+        pygame.draw.circle(overlay, (120, 180, 240, 110), (cx, cy), radius, 2)
+        self.screen.blit(overlay, (0, 0))
+        label = self.font_small.render(
+            f"{skill.name} 射程 {skill.reach:g}m", True, (150, 200, 245)
+        )
+        self.screen.blit(label, (cx + 8, cy - radius - 16))
 
     def draw_trail(self) -> None:
         for start, end in self.trail:
@@ -316,110 +339,147 @@ class View:
                 continue
             sx, sy = self.to_screen(xy)
             color = side_color(unit.side)
-            if unit.id == self.selected:
-                pygame.draw.circle(self.screen, ACCENT, (sx, sy), 17, 2)
+            acting = self.is_active(unit)
+            if not acting:
+                # 不是它的回合 → 整体压暗，一眼能看出谁在行动
+                color = tuple(int(c * 0.5) for c in color)
             pygame.draw.circle(self.screen, (12, 14, 18), (sx, sy), 13)
             pygame.draw.circle(self.screen, color, (sx, sy), 11)
-            name = self.font_small.render(unit.name or unit.id, True, TEXT)
+            if acting:
+                pygame.draw.circle(self.screen, ACCENT, (sx, sy), 17, 2)
+                pygame.draw.circle(self.screen, ACCENT, (sx, sy), 22, 1)
+                pygame.draw.polygon(
+                    self.screen, ACCENT,
+                    [(sx, sy - 30), (sx - 7, sy - 40), (sx + 7, sy - 40)],
+                )
+            name = self.font_small.render(
+                unit.name or unit.id, True, TEXT if acting else DIM
+            )
             self.screen.blit(name, (sx - name.get_width() // 2, sy + 14))
+
+    def draw_turn_strip(self) -> None:
+        """顶部出手顺序条：谁先谁后一目了然。"""
+        x = MARGIN
+        active = self.active()
+        head = self.font_small.render("出手顺序", True, DIM)
+        self.screen.blit(head, (x, 6))
+        x += head.get_width() + 10
+        for uid in self.state.turn_order:
+            unit = self.state.units.get(uid)
+            if unit is None or not unit.standing:
+                continue
+            label = unit.name or unit.id
+            now = active is not None and uid == active.id
+            txt = self.font_small.render(label, True, (20, 20, 24) if now else (205, 210, 220))
+            chip = pygame.Rect(x, 4, txt.get_width() + 14, 20)
+            pygame.draw.rect(self.screen, ACCENT if now else (52, 56, 64), chip, border_radius=4)
+            self.screen.blit(txt, (x + 7, 6))
+            x += chip.width + 6
 
     def draw_panel(self) -> None:
         left = int(MARGIN * 2 + 24 * SCALE)
         pygame.draw.rect(self.screen, (22, 24, 28), (left, 0, PANEL, self.screen.get_height()))
         x = left + 14
-        y = 18
+        y = 16
+
         active = self.active()
-        head = f"第 {self.state.round_no} 轮"
-        self.screen.blit(self.font_big.render(head, True, TEXT), (x, y))
-        y += 30
+        self.screen.blit(self.font_big.render(f"第 {self.state.round_no} 轮", True, TEXT), (x, y))
+        y += 28
         if active is not None:
             self.screen.blit(
-                self.font.render(f"行动中：{active.name or active.id}", True, ACCENT), (x, y)
+                self.font.render(f"● 行动中：{active.name or active.id}", True, ACCENT), (x, y)
             )
-            y += 24
+            y += 22
             self.screen.blit(
                 self.font.render(f"行动力 {active.ap:g} / {active.ap_max.value:g}", True, TEXT),
                 (x, y),
             )
-            y += 24
+            y += 22
+            self.screen.blit(
+                self.font_small.render(
+                    f"抗性 {active.resist.value:g}   伤害积累 {active.total_damage(None):g}",
+                    True, DIM,
+                ),
+                (x, y),
+            )
+            y += 26
         else:
-            self.screen.blit(self.font.render("（本轮结束）", True, DIM), (x, y))
-            y += 24
+            self.screen.blit(self.font.render("本轮结束", True, DIM), (x, y))
+            y += 26
 
-        self.screen.blit(
-            self.font_small.render("Tab 选人  方向键 1 米  Shift+方向 0.25 米", True, DIM),
-            (x, int(self.screen.get_height()) - 108),
-        )
-
+        # ---- 模式选择：0 移动 / 1..n 技能 ----
         unit = self.selected_unit()
         if unit is None:
-            self.screen.blit(self.font.render("点击一个单位", True, DIM), (x, y + 6))
-            self._draw_message(x, y + 40)
+            self.screen.blit(self.font.render("按空格推进回合", True, DIM), (x, y))
+            self._draw_message(x)
             return
 
-        y += 8
+        acting = self.is_active(unit)
+        tag = "（当前行动者）" if acting else "（查看中，不能行动）"
         self.screen.blit(
-            self.font.render(f"{unit.name or unit.id}（{unit.id}）", True, TEXT), (x, y)
-        )
-        y += 22
-        self.screen.blit(
-            self.font_small.render(
-                f"抗性 {unit.resist.value:g}   伤害 {unit.total_damage(None):g}", True, DIM
-            ),
+            self.font.render(f"{unit.name or unit.id} {tag}", True, TEXT if acting else DIM),
             (x, y),
         )
-        y += 26
+        y += 24
 
+        entries = [("0", "移动", "move")]
         for i, sid in enumerate(unit.skill_ids):
             skill = self.skills.get(sid)
             if skill is None:
                 continue
-            mark = "▶" if i == min(self.skill_index, len(unit.skill_ids) - 1) else " "
-            color = ACCENT if mark.strip() else TEXT
             reach = f"{skill.reach:g}m" if skill.reach else "相邻"
+            cost = actions.skill_cost(unit, skill, self.book)
+            entries.append((str(i + 1), f"{skill.name}  {cost}AP  {reach}", sid))
+
+        for hot, label, value in entries:
+            chosen = self.mode == value
+            color = ACCENT if chosen else TEXT
+            prefix = "●" if chosen else " "
             self.screen.blit(
-                self.font.render(f"{mark} {i + 1}. {skill.name}  {skill.ap_cost}AP  {reach}", True, color),
-                (x, y),
+                self.font.render(f"{prefix} {hot}. {label}", True, color), (x, y)
             )
-            y += 22
+            y += 21
 
+        y += 6
+        if not acting:
+            self.screen.blit(
+                self.font_small.render("只有高亮的那个单位能行动", True, DANGER), (x, y)
+            )
+            y += 18
+
+        # ---- 悬停预估 ----
         hovered = self.hovered_unit()
-        if hovered is not None and hovered.id != unit.id:
-            skill = self.current_skill()
-            if skill is not None:
-                gap = distance_m(self.state, unit, hovered.cell)
-                base = sum(
-                    float(e.get("amount", 0))
-                    for e in skill.effects
-                    if e.get("op") == "damage_add" and float(e.get("amount", 0)) > 0
-                )
-                dmg = base * skill.power_scale(gap)
-                chance = death_probability(
-                    hovered.total_damage(None) + dmg, hovered.resist.value
-                )
-                y += 6
-                self.screen.blit(self.font_small.render("目标预估", True, DIM), (x, y))
-                y += 18
-                for line in (
-                    f"距离 {gap:.1f} 米",
-                    f"伤害 {dmg:.1f}（{skill.power_scale(gap):.0%} 威力）",
-                    f"斩杀率 {chance:.1%}",
-                ):
-                    self.screen.blit(self.font.render(line, True, TEXT), (x, y))
-                    y += 20
+        skill = self.current_skill()
+        if hovered is not None and skill is not None and acting and hovered.id != unit.id:
+            preview = skill_preview(self.state, unit.id, skill, hovered.cell)
+            y += 6
+            self.screen.blit(self.font_small.render("目标预估", True, DIM), (x, y))
+            y += 18
+            if preview.ok:
+                lines = [
+                    f"距离 {preview.distance_m:.1f} 米",
+                    f"伤害 {preview.damage:.1f}（威力 {preview.power:.0%}）",
+                    f"斩杀率 {preview.chance or 0:.1%}",
+                ]
+            else:
+                lines = [preview.reason]
+            for line in lines:
+                self.screen.blit(self.font.render(line, True, TEXT), (x, y))
+                y += 19
 
-        self._draw_message(x, self.screen.get_height() - 60)
+        self._draw_message(x)
 
-    def _draw_message(self, x: int, y: int) -> None:
+    def _draw_message(self, x: int) -> None:
         if self.message_timer <= 0:
             return
         self.message_timer -= 1
+        y = self.screen.get_height() - 46
         self.screen.blit(self.font.render(self.message, True, ACCENT), (x, y))
 
     def hovered_unit(self):
-        if self.hover_cell_pos is None:
+        if self.hover_pos is None:
             return None
-        return self.unit_at_screen(self.hover_cell_pos)
+        return self.unit_at_screen(self.hover_pos)
 
     # ---------- 主循环 ----------
 
@@ -430,6 +490,7 @@ class View:
         self.draw_trail()
         self.draw_range()
         self.draw_units()
+        self.draw_turn_strip()
         self.draw_panel()
 
     def run(self, autotest: bool = False) -> None:
@@ -444,15 +505,14 @@ class View:
                         running = False
                     elif event.key == pygame.K_SPACE:
                         self.end_turn()
+                    elif event.key == pygame.K_0:
+                        self.choose_move()
                     elif event.key in (pygame.K_1, pygame.K_2, pygame.K_3, pygame.K_4):
-                        self.skill_index = event.key - pygame.K_1
+                        self.choose_skill(event.key - pygame.K_1)
                     elif event.key == pygame.K_TAB:
-                        self.select_next()
+                        self.inspect_next()
                     elif event.key in (
-                        pygame.K_LEFT,
-                        pygame.K_RIGHT,
-                        pygame.K_UP,
-                        pygame.K_DOWN,
+                        pygame.K_LEFT, pygame.K_RIGHT, pygame.K_UP, pygame.K_DOWN
                     ):
                         step = 0.25 if pygame.key.get_mods() & pygame.KMOD_SHIFT else 1.0
                         d = {
@@ -463,14 +523,16 @@ class View:
                         }[event.key]
                         self.nudge(*d)
                 elif event.type == pygame.MOUSEMOTION:
-                    self.hover_cell_pos = event.pos
+                    self.hover_pos = event.pos
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
                     hit = self.unit_at_screen(event.pos)
-                    if hit is not None and hit.side == "red":
+                    if hit is not None and self.is_active(hit):
                         self.selected = hit.id
-                        self.skill_index = 0
-                    elif hit is not None:
+                    elif hit is not None and self.current_skill() is not None:
                         self.try_attack(hit)
+                    elif hit is not None:
+                        self.selected = hit.id
+                        self.say("只是查看 —— 现在不是它的回合")
                     else:
                         self.try_move(self.to_world(event.pos))
 
@@ -489,17 +551,16 @@ class View:
         print("=== 自检 ===")
         print("场景:", self.scenario, "单位数:", len(self.state.units))
         for unit in self.state.units.values():
-            print(f"  {unit.id:3s} {unit.name:6s} cell={unit.cell} pos={unit.pos} ap={unit.ap:g}")
-        me = self.state.units.get("r1")
-        if me is not None:
-            here = unit_xy(self.state.board, me)
-            print("r1 位置(米):", tuple(round(v, 2) for v in here))
-            far = (here[0] + 5.0, here[1])
-            res = actions.move_to(self.state, "r1", *far)
-            print("尝试走 5 米:", res.ok, res.reason or "成功")
-            print("走完 pos:", tuple(round(v, 2) for v in unit_xy(self.state.board, me)), "ap:", me.ap)
-            res2 = actions.move_to(self.state, "r1", far[0] + 3.0, far[1])
-            print("再走 3 米:", res2.ok, res2.reason)
+            print(
+                f"  {unit.id:10s} kind={unit.kind:9s} cell={unit.cell or '-':4s} "
+                f"pos={tuple(round(v, 1) for v in (unit.pos or (0, 0)))} ap={unit.ap:g}"
+            )
+        active = self.active()
+        print("当前行动:", active.id if active else "-", "| 模式:", self.mode)
+        self.choose_skill(0)
+        print("选技能后 mode:", self.mode)
+        self.choose_move()
+        print("切回移动 mode:", self.mode)
 
 
 def main() -> None:
