@@ -10,7 +10,7 @@
   ],
   "range": 1,
   "reach": 2.5,
-  "flat": 0.85,
+  "flat": 0.4,
   "curve": "sharp",
   "effects": [
     {
