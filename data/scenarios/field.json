@@ -1,18 +1,37 @@
 {
   "id": "field",
-  "name": "距离实验场",
+  "name": "兵种对照场",
   "map": "maps/field.json",
   "factions": "factions/test_factions.json",
   "units": [
     {
-      "template": "units/skeleton.json",
+      "template": "units/sword_shield.json",
       "id": "r1",
-      "name": "刀手甲",
+      "name": "剑盾甲",
       "side": "red",
       "cell": "E5",
       "skill_ids": [
-        "execution_strike",
-        "fire_slash"
+        "execution_strike"
+      ]
+    },
+    {
+      "template": "units/spearman.json",
+      "id": "g1",
+      "name": "长枪丙",
+      "side": "green",
+      "cell": "E6",
+      "skill_ids": [
+        "spear_thrust"
+      ]
+    },
+    {
+      "template": "units/greatsword.json",
+      "id": "g2",
+      "name": "双手剑丁",
+      "side": "green",
+      "cell": "E4",
+      "skill_ids": [
+        "great_slash"
       ]
     },
     {
@@ -22,20 +41,7 @@
       "side": "blue",
       "cell": "H5",
       "skill_ids": [
-        "flame_bolt",
-        "lightning_bolt",
-        "mind_crush"
-      ]
-    },
-    {
-      "template": "units/skeleton.json",
-      "id": "g1",
-      "name": "枪兵丙",
-      "side": "green",
-      "cell": "E9",
-      "skill_ids": [
-        "spear_thrust",
-        "fire_slash"
+        "flame_bolt"
       ]
     }
   ]

@@ -1,12 +1,20 @@
 {
   "id": "self_mend",
   "name": "包扎",
-  "tag_ids": ["restore"],
+  "tag_ids": [
+    "restore"
+  ],
   "ap_cost": 1,
-  "target_kinds": ["self"],
+  "target_kinds": [
+    "self"
+  ],
   "range": 0,
   "effects": [
-    { "op": "damage_add", "type": "physical", "amount": -5 }
+    {
+      "op": "damage_add",
+      "type": "physical",
+      "amount": -5
+    }
   ],
   "desc": "给自己处理伤口，减少 5 点物理伤害积累。"
 }

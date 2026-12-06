@@ -30,6 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .geometry import PIXELS_PER_METER, distance
 from .state import GameState
 from .tags import TagBook, action_cost_add_of
 from .unit import Unit
@@ -188,6 +189,13 @@ def _fail(reason: str) -> TargetCheck:
 _OK = TargetCheck(True)
 
 
+def distance_m(state: GameState, caster: Unit, cell_id: str) -> float:
+    """施法者到某一格的直线距离（米）。"""
+    a = state.board.cell(caster.cell).center
+    b = state.board.cell(cell_id).center
+    return distance(a, b) / PIXELS_PER_METER
+
+
 def target_kind(state: GameState, caster: Unit, cell_id: str) -> str:
     """把"某一格"翻译成目标种类。"""
     if caster.cell == cell_id:
@@ -229,10 +237,17 @@ def _check(
         allowed = "、".join(labels.get(k, k) for k in skill.target_kinds)
         return _fail(f"目标类型不符：这个技能只能作用于 {allowed}")
 
+    # 闸门一：拓扑距离（几格以内）—— 决定"选不选得中"
     if dist is None:
         return _fail("目标不可达（中间没有相邻通路）")
     if dist > skill.range:
-        return _fail(f"超出射程：距离 {dist}，射程 {skill.range}")
+        return _fail(f"超出射程：距离 {dist} 格，射程 {skill.range} 格")
+
+    # 闸门二：直线距离（米）—— 决定"够不够得着"，同时按距离衰减伤害
+    if skill.reach is not None:
+        gap = distance_m(state, caster, cell_id)
+        if gap > skill.reach:
+            return _fail(f"超出射程：{gap:.1f} 米 > {skill.reach:g} 米")
 
     if kind == "empty" and EMPTY_TARGET_REQUIRES_ADJACENT and dist != 1:
         return _fail("空地目标必须与施法者相邻")
@@ -274,6 +289,7 @@ def valid_targets(
         return []
     if not caster.standing or caster.cell is None:
         return []
+    _ = EMPTY_TARGET_REQUIRES_ADJACENT  # 语义保留：空地仍要求相邻时由 _check 判
 
     # 只在"射程内"的格里挑；空地的相邻限制更严，由 _check 再筛。
     span = max(skill.range, 1 if EMPTY_TARGET_REQUIRES_ADJACENT else skill.range)

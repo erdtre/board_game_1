@@ -1,0 +1,15 @@
+{
+  "id": "greatsword",
+  "name": "双手剑兵",
+  "image": "../images/skeleton.svg",
+  "initiative": 10,
+  "resist": 40,
+  "ap_max": 5,
+  "damage": {},
+  "tag_ids": [
+    "undead"
+  ],
+  "skill_ids": [
+    "great_slash"
+  ]
+}

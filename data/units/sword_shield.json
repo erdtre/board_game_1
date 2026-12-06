@@ -1,0 +1,15 @@
+{
+  "id": "sword_shield",
+  "name": "剑盾兵",
+  "image": "../images/skeleton.svg",
+  "initiative": 10,
+  "resist": 62,
+  "ap_max": 5,
+  "damage": {},
+  "tag_ids": [
+    "undead"
+  ],
+  "skill_ids": [
+    "execution_strike"
+  ]
+}

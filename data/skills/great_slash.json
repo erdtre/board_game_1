@@ -1,0 +1,23 @@
+{
+  "id": "great_slash",
+  "name": "双手剑横扫",
+  "tag_ids": [
+    "physical"
+  ],
+  "ap_cost": 2,
+  "target_kinds": [
+    "other"
+  ],
+  "range": 1,
+  "reach": 2.5,
+  "flat": 0.85,
+  "curve": "sharp",
+  "effects": [
+    {
+      "op": "damage_add",
+      "type": "physical",
+      "amount": 22
+    }
+  ],
+  "desc": "双手发力，比剑盾重得多，但举不动盾。"
+}
