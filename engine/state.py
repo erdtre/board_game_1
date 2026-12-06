@@ -18,12 +18,15 @@
 
 from __future__ import annotations
 
+from math import dist as _math_dist
+
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
 from .board import Board
+from .geometry import PIXELS_PER_METER
 from .factions import Faction
 from .journal import Journal
 from .unit import TagRef, Unit, merge_tag
@@ -60,7 +63,8 @@ class GameState:
 
     def validate(self) -> None:
         """检查状态自洽。任何一次改动之后都可以再调一次。"""
-        occupied: dict[str, str] = {}
+        # 注意：**不再要求"一格一人"**。位置是连续坐标，`cell` 只是"算在哪块区域"，
+        # 两个单位站在同一格是完全合法的（间距由 move_to 的 MIN_UNIT_GAP 管）。
         for unit in self.units.values():
             if unit.cell is None:
                 continue
@@ -72,11 +76,6 @@ class GameState:
                 raise StateError(
                     f"角色 {unit.id!r} 已失去战斗能力却仍占据格 {unit.cell!r}（离场应清空 cell）"
                 )
-            if unit.cell in occupied:
-                raise StateError(
-                    f"格 {unit.cell!r} 上有两个角色：{occupied[unit.cell]!r} 和 {unit.id!r}"
-                )
-            occupied[unit.cell] = unit.id
 
         for cell_id in self.cell_tags:
             if cell_id not in self.board:
@@ -119,14 +118,23 @@ class GameState:
 
     def unit_at(self, cell_id: str) -> Unit | None:
         """该格上的存活角色。没有就返回 None（空格是常态）。"""
-        for unit in self.units.values():
-            if not unit.standing:
-                continue
-            if getattr(unit, "kind", "combatant") != "combatant":
-                continue          # 区域不占位
-            if unit.cell == cell_id:
-                return unit
-        return None
+        cands = [
+            u for u in self.units.values()
+            if u.standing
+            and getattr(u, "kind", "combatant") == "combatant"
+            and u.cell == cell_id
+        ]
+        if not cands:
+            return None
+        if len(cands) == 1 or self.board is None:
+            return cands[0]
+        center = self.board.cell(cell_id).center
+        cm = (center[0] / PIXELS_PER_METER, center[1] / PIXELS_PER_METER)
+        def _gap(u):
+            xy = u.pos if u.pos is not None else cm
+            return _math_dist((float(xy[0]), float(xy[1])), cm)
+
+        return min(cands, key=_gap)
 
     def standing_units(self) -> Iterator[Unit]:
         return (u for u in self.units.values() if u.standing)
