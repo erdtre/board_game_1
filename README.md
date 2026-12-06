@@ -107,3 +107,11 @@ tools/      辅助脚本：gen_map.py 生成地图，check_content.py 数据体�
 
 坐标单位约定：**1 米 = 100 像素**（`engine/geometry.py` 的 `PIXELS_PER_METER`）。
 `data/maps/field.json` 是按这个约定画的 24×24 米竞技场（12×12 格，格距 2 米）。
+## 依赖
+
+| 部分 | 需要什么 |
+|---|---|
+| `engine/`、`play.py`（文本界面） | **只用标准库**，不需装任何包 |
+| `view.py`（图形界面，待做） | `pygame`：`python -m pip install -r requirements.txt` |
+
+架构上刻意保持这个边界：**引擎不依赖渲染**，渲染可以随时换掉。

@@ -1,0 +1,3 @@
+# 只有图形界面（view.py）需要 pygame。
+# 规则引擎 engine/ 和文本界面 play.py 只用标准库，装了也不需要。
+pygame>=2.6
