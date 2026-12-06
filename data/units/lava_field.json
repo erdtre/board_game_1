@@ -1,0 +1,14 @@
+{
+  "id": "lava_field",
+  "name": "熔岩地带",
+  "kind": "zone",
+  "initiative": 8,
+  "zone_radius": 3.0,
+  "zone_effects": [
+    {
+      "op": "tag_add",
+      "tag": "burning",
+      "duration": 2
+    }
+  ]
+}

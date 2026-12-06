@@ -62,7 +62,11 @@ def roll_initiative(state: GameState, rng: random.Random) -> dict[str, float]:
     返回 `{角色 id: 总值}`。重掷最多 `TIE_REROLL_LIMIT` 轮；仍未分开就交给
     上阵顺序（`sorted` 是稳定排序）。
     """
-    standing = [u for u in state.units.values() if u.standing]
+    # 区域不进行动顺序：它不是"轮到谁"，它是每轮开场自己结算
+    standing = [
+        u for u in state.units.values()
+        if u.standing and getattr(u, "kind", "combatant") == "combatant"
+    ]
     totals = {u.id: u.initiative.value + rng.randint(0, INITIATIVE_ROLL_MAX) for u in standing}
     for _ in range(TIE_REROLL_LIMIT):
         buckets: dict[float, list[str]] = {}
@@ -83,7 +87,11 @@ def order_and_rolls(
     state: GameState, rng: random.Random | None = None
 ) -> tuple[list[str], dict[str, float] | None]:
     """出手顺序 +（可选）这轮的掷骰结果。`rng` 为 None 时不掷骰、纯按先攻。"""
-    standing = [u for u in state.units.values() if u.standing]
+    # 区域不进行动顺序：它不是"轮到谁"，它是每轮开场自己结算
+    standing = [
+        u for u in state.units.values()
+        if u.standing and getattr(u, "kind", "combatant") == "combatant"
+    ]
     if rng is None:
         return [u.id for u in sorted(standing, key=lambda u: -u.initiative.value)], None
     totals = roll_initiative(state, rng)
@@ -110,7 +118,10 @@ def refresh_ap(unit: Unit) -> None:
 
 
 def begin_round(
-    state: GameState, *, rng: random.Random | None = None
+    state: GameState,
+    *,
+    rng: random.Random | None = None,
+    book: TagBook | None = None,
 ) -> Unit | None:
     """开新一轮：轮数 +1、排序、行动力回满。
 
@@ -133,6 +144,10 @@ def begin_round(
     state.round_closed = False
     for uid in state.turn_order:
         refresh_ap(state.units[uid])
+
+    # 区域先动手：每轮开场按先攻依次结算（不进行动顺序，不占人的回合）
+    from .zones import run_zones  # 局部导入，避免环状依赖
+    run_zones(state, book)
 
     note = f"第 {state.round_no} 轮开始，行动顺序：{'、'.join(state.turn_order) or '无'}"
     detail: dict[str, object] = {"order": list(state.turn_order)}

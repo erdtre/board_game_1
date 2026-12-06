@@ -232,6 +232,8 @@ def move_to(
     for other in state.units.values():
         if other.id == unit.id or not other.standing:
             continue
+        if getattr(other, "kind", "combatant") != "combatant":
+            continue          # 区域不挡路
         other_xy = unit_xy(state.board, other)
         if other_xy is None:
             continue

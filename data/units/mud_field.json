@@ -1,0 +1,14 @@
+{
+  "id": "mud_field",
+  "name": "泥沼",
+  "kind": "zone",
+  "initiative": 6,
+  "zone_radius": 4.0,
+  "zone_effects": [
+    {
+      "op": "tag_add",
+      "tag": "slowed",
+      "duration": 2
+    }
+  ]
+}

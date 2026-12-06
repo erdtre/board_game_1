@@ -43,6 +43,20 @@
       "skill_ids": [
         "flame_bolt"
       ]
+    },
+    {
+      "template": "units/mud_field.json",
+      "id": "zone_mud",
+      "name": "泥沼",
+      "side": "neutral",
+      "cell": "D5"
+    },
+    {
+      "template": "units/lava_field.json",
+      "id": "zone_lava",
+      "name": "熔岩地带",
+      "side": "neutral",
+      "cell": "F6"
     }
   ]
 }

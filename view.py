@@ -79,7 +79,7 @@ class View:
         self.skills = load_skills(DATA / "skills")
         self.book = load_tags(DATA / "tags")
         self.state = load_scenario(DATA / "scenarios" / f"{scenario}.json", DATA)
-        begin_round(self.state, rng=__import__("random").Random())
+        begin_round(self.state, rng=__import__("random").Random(), book=self.book)
         begin_turn(self.state, self.book)
 
         active = self.active()
@@ -118,6 +118,8 @@ class View:
     def unit_at_screen(self, pos: tuple[int, int], radius_px: float = 14):
         for unit in self.state.units.values():
             if not unit.standing:
+                continue
+            if getattr(unit, "kind", "combatant") != "combatant":
                 continue
             xy = unit_xy(self.state.board, unit)
             if xy is None:
@@ -224,7 +226,7 @@ class View:
             self.selected = None
         self.trail.clear()
         if is_round_over(self.state):
-            begin_round(self.state, rng=__import__("random").Random())
+            begin_round(self.state, rng=__import__("random").Random(), book=self.book)
             begin_turn(self.state, self.book)
             active = self.active()
             if active is not None:
@@ -271,6 +273,30 @@ class View:
         )
         self.screen.blit(label, (cx + 8, cy - radius - 16))
 
+    def draw_zones(self) -> None:
+        overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
+        for zone in self.state.units.values():
+            if not zone.standing or getattr(zone, "kind", "combatant") != "zone":
+                continue
+            xy = unit_xy(self.state.board, zone)
+            if xy is None:
+                continue
+            cx, cy = self.to_screen(xy)
+            radius = int(zone.zone_radius * SCALE)
+            if radius <= 0:
+                continue
+            if "lava" in zone.id:
+                rgb = (215, 110, 60)
+            elif "mud" in zone.id:
+                rgb = (120, 110, 90)
+            else:
+                rgb = (120, 140, 170)
+            pygame.draw.circle(overlay, (rgb[0], rgb[1], rgb[2], 46), (cx, cy), radius)
+            pygame.draw.circle(overlay, (rgb[0], rgb[1], rgb[2], 120), (cx, cy), radius, 2)
+            label = self.font_small.render(zone.name or zone.id, True, rgb)
+            overlay.blit(label, (cx - label.get_width() // 2, cy - 10))
+        self.screen.blit(overlay, (0, 0))
+
     def draw_trail(self) -> None:
         for start, end in self.trail:
             if start is None or end is None:
@@ -282,6 +308,8 @@ class View:
     def draw_units(self) -> None:
         for unit in self.state.units.values():
             if not unit.standing:
+                continue
+            if getattr(unit, "kind", "combatant") != "combatant":
                 continue
             xy = unit_xy(self.state.board, unit)
             if xy is None:
@@ -398,6 +426,7 @@ class View:
     def frame(self) -> None:
         self.screen.fill(BG)
         self.draw_board()
+        self.draw_zones()
         self.draw_trail()
         self.draw_range()
         self.draw_units()

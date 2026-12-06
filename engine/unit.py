@@ -263,6 +263,10 @@ class UnitTemplate:
     damage: dict[str, float] = field(default_factory=dict)
     tag_ids: list[str] = field(default_factory=list)
     skill_ids: list[str] = field(default_factory=list)
+    # "combatant"（战斗员）或 "zone"（区域：不进行动顺序、不占位、不能被攻击）
+    kind: str = "combatant"
+    zone_radius: float = 0.0
+    zone_effects: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -275,6 +279,9 @@ class UnitTemplate:
             "damage": {k: _num(v) for k, v in self.damage.items()},
             "tag_ids": list(self.tag_ids),
             "skill_ids": list(self.skill_ids),
+            "kind": self.kind,
+            "zone_radius": _num(self.zone_radius),
+            "zone_effects": [dict(e) for e in self.zone_effects],
         }
 
     @classmethod
@@ -291,6 +298,9 @@ class UnitTemplate:
             damage={k: float(v) for k, v in data.get("damage", {}).items()},
             tag_ids=list(data.get("tag_ids", [])),
             skill_ids=list(data.get("skill_ids", [])),
+            kind=str(data.get("kind", "combatant")),
+            zone_radius=float(data.get("zone_radius", 0)),
+            zone_effects=list(data.get("zone_effects", [])),
         )
 
     @classmethod
@@ -326,6 +336,10 @@ class Unit:
     damage: dict[str, Stat] = field(default_factory=dict)
     tags: dict[str, TagRef] = field(default_factory=dict)
     skill_ids: list[str] = field(default_factory=list)
+    # 区域：不行动、不占位、不能被选中，只每轮对范围内的人施加效果
+    kind: str = "combatant"
+    zone_radius: float = 0.0
+    zone_effects: list[dict[str, Any]] = field(default_factory=list)
 
     # ---- 构造 ----
 
@@ -347,6 +361,9 @@ class Unit:
             side=side,
             cell=cell,
             image=template.image,
+            kind=template.kind,
+            zone_radius=template.zone_radius,
+            zone_effects=[dict(e) for e in template.zone_effects],
             ap_max=Stat(template.ap_max, minimum=0.0),
             # 抗性不设上限：指数公式（2^(−R/50)）自己会收敛，不需要 100 的封顶
             resist=Stat(template.resist, minimum=0.0),
@@ -458,6 +475,9 @@ class Unit:
             "damage": {k: s.to_dict() for k, s in self.damage.items()},
             "tags": [t.to_dict() for t in self.tags.values()],
             "skill_ids": list(self.skill_ids),
+            "kind": self.kind,
+            "zone_radius": _num(self.zone_radius),
+            "zone_effects": [dict(e) for e in self.zone_effects],
         }
 
     @classmethod
@@ -480,6 +500,9 @@ class Unit:
             damage={k: Stat.from_dict(v) for k, v in data.get("damage", {}).items()},
             tags={t["id"]: TagRef.from_dict(t) for t in data.get("tags", [])},
             skill_ids=list(data.get("skill_ids", [])),
+            kind=str(data.get("kind", "combatant")),
+            zone_radius=float(data.get("zone_radius", 0)),
+            zone_effects=list(data.get("zone_effects", [])),
         )
         unit.clamp_ap()
         return unit

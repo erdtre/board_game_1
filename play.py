@@ -95,7 +95,7 @@ class Game:
             )
         self.state = load_scenario(path, DATA)
         self._log_seen = len(self.state.journal.entries)
-        begin_round(self.state, rng=random.Random())
+        begin_round(self.state, rng=random.Random(), book=self.book)
         begin_turn(self.state, self.book)
 
     # ---------- 取值辅助 ----------
@@ -357,7 +357,7 @@ class Game:
             print("本轮还没走完，不能开新一轮。")
             return
         self.history.record(self.state)
-        begin_round(self.state, rng=random.Random())
+        begin_round(self.state, rng=random.Random(), book=self.book)
         begin_turn(self.state, self.book)
         self.flush_log()
 

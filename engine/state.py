@@ -98,6 +98,9 @@ class GameState:
 
         if self.factions:
             for unit in self.units.values():
+                # 区域不属于任何派系，不参与派系校验
+                if getattr(unit, "kind", "combatant") != "combatant":
+                    continue
                 if unit.side not in self.factions:
                     raise StateError(
                         f"角色 {unit.id!r} 的派系 {unit.side!r} 不在派系表里"
@@ -117,7 +120,11 @@ class GameState:
     def unit_at(self, cell_id: str) -> Unit | None:
         """该格上的存活角色。没有就返回 None（空格是常态）。"""
         for unit in self.units.values():
-            if unit.cell == cell_id and unit.standing:
+            if not unit.standing:
+                continue
+            if getattr(unit, "kind", "combatant") != "combatant":
+                continue          # 区域不占位
+            if unit.cell == cell_id:
                 return unit
         return None
 

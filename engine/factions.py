@@ -83,7 +83,7 @@ def standing_sides(state: "GameState") -> dict[str, int]:
     """各派系的存活人数。"""
     counts: dict[str, int] = {}
     for unit in state.units.values():
-        if unit.standing:
+        if unit.standing and getattr(unit, "kind", "combatant") == "combatant":
             counts[unit.side] = counts.get(unit.side, 0) + 1
     return counts
 
@@ -100,7 +100,10 @@ def participants(state: "GameState") -> set[str]:
     """
     if state.factions:
         return set(state.factions)
-    return {unit.side for unit in state.units.values()}
+    return {
+        unit.side for unit in state.units.values()
+        if getattr(unit, "kind", "combatant") == "combatant"
+    }
 
 
 def outcome(state: "GameState") -> str | None:

@@ -250,6 +250,13 @@ def check_effect_list(
                 "想写自定义逻辑只能挂在 reactions 或用已注册 op 组合）",
             )
             continue
+        if op == "stat_modifier" and not eff.get("id"):
+            rep.err(
+                "E-MODID",
+                loc,
+                "stat_modifier 必须写 id（例：exposed:resist）。不写会退化成 "
+                "'effect:<属性>'，两个来源互相覆盖、到期时一起消失",
+            )
 
         schema = OP_SCHEMA.get(op, {"req": (), "opt": ()})
         allowed = set(schema["req"]) | set(schema["opt"]) | {"op", "when"}
@@ -711,7 +718,12 @@ def check_scenarios(
             if cell not in cells:
                 rep.err("E-REF", loc, f"落点 {cell!r} 不在这张地图上")
             side = unit.get("side")
-            if side is not None and faction_ids and side not in faction_ids:
+            # 区域不属于任何派系，别用派系表校验它
+            is_zone = False
+            if isinstance(tpl_ref, str) and (DATA / tpl_ref).is_file():
+                tpl_raw = read_json(DATA / tpl_ref, rep) or {}
+                is_zone = tpl_raw.get("kind") == "zone"
+            if not is_zone and side is not None and faction_ids and side not in faction_ids:
                 rep.err("E-REF", loc, f"派系 {side!r} 不在派系表 {sorted(faction_ids)} 里")
             for skill_id in unit.get("skill_ids") or []:
                 if skill_id not in skills:
