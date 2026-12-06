@@ -1,0 +1,23 @@
+{
+  "id": "spear_thrust",
+  "name": "长枪突刺",
+  "tag_ids": [
+    "physical"
+  ],
+  "ap_cost": 1,
+  "target_kinds": [
+    "other"
+  ],
+  "range": 1,
+  "reach": 4.0,
+  "flat": 0.6,
+  "curve": "sharp",
+  "effects": [
+    {
+      "op": "damage_add",
+      "type": "physical",
+      "amount": 12
+    }
+  ],
+  "desc": "枪尖只有一点到肉：远而稳，近了反而使不上力。"
+}

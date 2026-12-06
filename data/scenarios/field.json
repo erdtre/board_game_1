@@ -9,7 +9,7 @@
       "id": "r1",
       "name": "刀手甲",
       "side": "red",
-      "cell": "A1",
+      "cell": "E5",
       "skill_ids": [
         "execution_strike",
         "fire_slash"
@@ -20,7 +20,7 @@
       "id": "b1",
       "name": "弓手乙",
       "side": "blue",
-      "cell": "C2",
+      "cell": "H5",
       "skill_ids": [
         "flame_bolt",
         "lightning_bolt",
@@ -30,12 +30,12 @@
     {
       "template": "units/skeleton.json",
       "id": "g1",
-      "name": "游侠丙",
+      "name": "枪兵丙",
       "side": "green",
-      "cell": "E4",
+      "cell": "E9",
       "skill_ids": [
-        "flame_bolt",
-        "execution_strike"
+        "spear_thrust",
+        "fire_slash"
       ]
     }
   ]

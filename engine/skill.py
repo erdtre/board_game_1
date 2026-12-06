@@ -69,6 +69,8 @@ class Skill:
     reach: float | None = None
     # reach 的多少比例内不掉伤害；之后线性衰减到 reach 处归零。
     flat: float = 0.0
+    # 衰减形状：linear 直线 / soft 先慢后快（弓）/ sharp 先快后慢（剑尖）
+    curve: str = "linear"
     effects: list[dict[str, Any]] = field(default_factory=list)
     desc: str = ""
 
@@ -81,6 +83,10 @@ class Skill:
             raise SkillError(f"技能 {self.id!r} 的射程不能为负: {self.range}")
         if self.reach is not None and self.reach <= 0:
             raise SkillError(f"技能 {self.id!r} 的 reach 必须大于 0（不想衰减就别写这个字段）")
+        if self.curve not in ("linear", "soft", "sharp"):
+            raise SkillError(
+                f"技能 {self.id!r} 的 curve 只能是 linear/soft/sharp，收到 {self.curve!r}"
+            )
         if not (0.0 <= self.flat < 1.0):
             raise SkillError(f"技能 {self.id!r} 的 flat 必须在 [0,1) 之间: {self.flat}")
         if not self.target_kinds:
@@ -110,10 +116,16 @@ class Skill:
             return 1.0
         if dist_m >= self.reach:
             return 0.0
-        span = self.reach * (1.0 - self.flat)
+        flat_edge = self.flat * self.reach
+        span = self.reach - flat_edge
         if span <= 0:
             return 0.0
-        return (self.reach - dist_m) / span
+        u = (dist_m - flat_edge) / span          # 衰减区进度 0→1
+        if self.curve == "soft":
+            return 1.0 - u * u                   # 先慢后快：弓
+        if self.curve == "sharp":
+            return (1.0 - u) * (1.0 - u)         # 先快后慢：剑尖/枪尖
+        return 1.0 - u                           # 线性
 
     def allows(self, kind: str) -> bool:
         return kind in self.target_kinds
@@ -128,6 +140,7 @@ class Skill:
             "range": self.range,
             "reach": self.reach,
             "flat": self.flat,
+            "curve": self.curve,
             "effects": [dict(e) for e in self.effects],
             "desc": self.desc,
         }
@@ -143,6 +156,7 @@ class Skill:
             range=int(data.get("range", 1)),
             reach=None if data.get("reach") is None else float(data["reach"]),
             flat=float(data.get("flat", 0.0)),
+            curve=str(data.get("curve", "linear")),
             effects=list(data.get("effects", [])),
             desc=data.get("desc", ""),
         )

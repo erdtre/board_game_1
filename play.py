@@ -137,8 +137,18 @@ class Game:
 
     def show_board(self) -> None:
         state = self.state
+        active = current_unit(state)
+        focus = active.cell if active is not None else None
+        shown = list(state.board)
+        note = ""
+        if focus is not None:
+            hops = state.board.distances_from(focus)
+            shown = [c for c in state.board if hops.get(c.id, 10**6) <= 3]
+            if len(shown) < len(state.board):
+                note = f"   视野：{focus} 周围 3 步（{len(shown)}/{len(state.board)} 格）"
+
         rows = [("格", "地形", "单位", "相邻格", "地块标签")]
-        for cell in state.board:
+        for cell in shown:
             unit = state.unit_at(cell.id)
             who = f"{(unit.name or unit.id)}[{unit.ap:g}AP]" if unit else "-"
             rows.append(
@@ -152,7 +162,7 @@ class Game:
             )
         widths = [max(_width(r[i]) for r in rows) for i in range(len(rows[0]))]
         print()
-        print(f"=== 第 {state.round_no} 轮 ===")
+        print(f"=== 第 {state.round_no} 轮 ==={note}")
         for row in rows:
             line = "  ".join(pad(col, widths[i]) for i, col in enumerate(row))
             print("  " + line.rstrip())

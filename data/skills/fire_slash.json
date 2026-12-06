@@ -1,13 +1,29 @@
 {
   "id": "fire_slash",
   "name": "烈焰斩",
-  "tag_ids": ["fire", "physical"],
+  "tag_ids": [
+    "fire",
+    "physical"
+  ],
   "ap_cost": 1,
-  "target_kinds": ["other"],
+  "target_kinds": [
+    "other"
+  ],
   "range": 1,
   "effects": [
-    { "op": "damage_add", "type": "fire", "amount": 8 },
-    { "op": "damage_add", "type": "physical", "amount": 4 }
+    {
+      "op": "damage_add",
+      "type": "fire",
+      "amount": 8
+    },
+    {
+      "op": "damage_add",
+      "type": "physical",
+      "amount": 4
+    }
   ],
-  "desc": "附着火焰的斩击：一半火焰、一半物理。"
+  "desc": "附着火焰的斩击：一半火焰、一半物理。",
+  "reach": 2.5,
+  "flat": 0.4,
+  "curve": "sharp"
 }

@@ -1,12 +1,24 @@
 {
   "id": "lightning_bolt",
   "name": "雷击",
-  "tag_ids": ["lightning", "ranged"],
-  "ap_cost": 2,
-  "target_kinds": ["other"],
-  "range": 2, "reach": 10.0, "flat": 0.3,
-  "effects": [
-    { "op": "damage_add", "type": "lightning", "amount": 15 }
+  "tag_ids": [
+    "lightning",
+    "ranged"
   ],
-  "desc": "落雷。潮湿的目标会吃双倍的痛。"
+  "ap_cost": 2,
+  "target_kinds": [
+    "other"
+  ],
+  "range": 2,
+  "reach": 12.0,
+  "flat": 0.35,
+  "effects": [
+    {
+      "op": "damage_add",
+      "type": "lightning",
+      "amount": 15
+    }
+  ],
+  "desc": "落雷。潮湿的目标会吃双倍的痛。",
+  "curve": "linear"
 }
