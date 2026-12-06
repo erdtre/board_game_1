@@ -383,7 +383,7 @@ def check_modifier(rep: Report, where: str, instr: dict[str, Any]) -> None:
         rep.err(
             "E-OP",
             where,
-            f"on_incoming_skill 里只允许 {list(MODIFIER_OPS)}，实际是 {op!r}"
+            f"出手/挨打修正里只允许 {list(MODIFIER_OPS)}，实际是 {op!r}"
             "（这里只能改参数，办事请用 reactions）",
         )
         return
@@ -454,7 +454,12 @@ def check_tags(
             if timing not in HOOK_TIMINGS:
                 rep.err("E-HOOK", loc, f"钩子时机非法（只支持 {list(HOOK_TIMINGS)}）")
                 continue
-            kind = "modifiers" if timing == "on_incoming_skill" else "effects"
+            # 两个方向都是"改参数"而不是"办事"：on_incoming（挨打方）/ on_outgoing（出手方）
+            kind = (
+                "modifiers"
+                if timing in ("on_incoming_skill", "on_outgoing_skill")
+                else "effects"
+            )
             check_effect_list(
                 rep,
                 loc,

@@ -35,7 +35,7 @@ __all__ = [
     "load_tags",
 ]
 
-HOOK_TIMINGS = ("turn_start", "turn_end", "on_incoming_skill")
+HOOK_TIMINGS = ("turn_start", "turn_end", "on_incoming_skill", "on_outgoing_skill")
 
 # 标签能把"一次行动"加价到最多多少点（技能和移动共用这个上限）。
 # 不封顶的话，「寒冷」叠几层就能让 5AP 的单位一回合什么都做不了。

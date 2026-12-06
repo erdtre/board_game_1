@@ -132,14 +132,17 @@ def _when_ok(ctx: "EffectContext", instr: dict[str, Any], effect: dict[str, Any]
 
 
 def _collect_from(
-    unit: Unit, book: TagBook, refs: list[TagRef]
+    unit: Unit,
+    book: TagBook,
+    refs: list[TagRef],
+    timing: str = "on_incoming_skill",
 ) -> list[HookEntry]:
     out: list[HookEntry] = []
     for ref in refs:
         tag_def = book.get(ref.id)
         if tag_def is None:
             continue  # 定义缺失由 hooks 层报，这里不重复吵
-        instructions = tag_def.effects_at("on_incoming_skill")
+        instructions = tag_def.effects_at(timing)
         if not instructions:
             continue
         out.append(
@@ -153,17 +156,26 @@ def _collect_from(
     return out
 
 
-def collect_modifiers(ctx: "EffectContext") -> list[HookEntry]:
-    """收集目标身上所有会修正本次技能的标签，按 (priority, 标签 id) 排序。
+def collect_modifiers(
+    ctx: "EffectContext", timing: str = "on_incoming_skill"
+) -> list[HookEntry]:
+    """收集会修正本次技能的标签，按 (priority, 标签 id) 排序。
+
+    两个方向：
+    - `on_incoming_skill`：**挨打方**身上的标签（亡灵怕火、潮湿导电）
+    - `on_outgoing_skill`：**出手方**身上的标签（虚弱、攀爬时挥不动武器）
 
     排序是定死的：priority 小的先算，同 priority 按 id 字典序。
     否则"减半"和"加 10"谁先谁后会改变结果，同一个存档能跑出两种数值。
     """
     book = getattr(ctx, "book", None)
-    if book is None or ctx.target_unit is None:
+    if book is None:
         return []
-    refs = [ctx.target_unit.tags[k] for k in sorted(ctx.target_unit.tags)]
-    hooks = _collect_from(ctx.target_unit, book, refs)
+    source = ctx.caster if timing == "on_outgoing_skill" else ctx.target_unit
+    if source is None:
+        return []
+    refs = [source.tags[k] for k in sorted(source.tags)]
+    hooks = _collect_from(source, book, refs, timing)
     hooks.sort(key=lambda h: (h.priority, h.tag_id))
     return hooks
 

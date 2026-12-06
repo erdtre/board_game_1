@@ -1,0 +1,16 @@
+{
+  "id": "climbing",
+  "label": "攀爬中",
+  "stackable": false,
+  "duration_default": 2,
+  "move_cost_add": 2,
+  "hooks": {
+    "on_outgoing_skill": [
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 0.6
+      }
+    ]
+  }
+}

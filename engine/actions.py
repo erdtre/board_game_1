@@ -225,9 +225,13 @@ def move_to(
     if gap < 1e-6:
         return _fail("已经在该位置上了")
 
-    cost = round(gap, 2)
+    # 每米行动力：基础 1，标签可以加价（「攀爬中」+2 → 每米 3 点）
+    per_meter = float(move_cost(unit, book))
+    cost = round(gap * per_meter, 2)
     if unit.ap < cost:
-        return _fail(f"行动力不足：需要 {cost:.1f}，现有 {unit.ap:.1f}")
+        return _fail(
+            f"行动力不足：{gap:.1f} 米 × {per_meter:g}/米 = {cost:.1f}，现有 {unit.ap:.1f}"
+        )
 
     for other in state.units.values():
         if other.id == unit.id or not other.standing:
@@ -260,7 +264,7 @@ def move_to(
         target=f"{target[0]:.1f},{target[1]:.1f}",
         before=origin_cell,
         after=nearest.id,
-        note=f"自由移动 {cost:.2f} 米，消耗 {cost:.1f} 行动力，剩余 {unit.ap:.1f}",
+        note=f"自由移动 {gap:.2f} 米（{per_meter:g}/米），消耗 {cost:.1f} 行动力，剩余 {unit.ap:.1f}",
     )
     state.validate()
     return _OK

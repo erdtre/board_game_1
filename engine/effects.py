@@ -614,7 +614,9 @@ def execute_effects(
     对尸体继续加中毒、继续改抗性，日志会变得荒谬，而且没有玩法意义。
     """
     # 修正阶段在循环之外收集一次：本次命中里，目标身上的标签是固定的。
-    hooks = collect_modifiers(ctx)
+    target_hooks = collect_modifiers(ctx)
+    # 出手方的标签（虚弱 / 攀爬）：改的是"我这一下能打出多少"
+    caster_hooks = collect_modifiers(ctx, timing="on_outgoing_skill")
     # 地块反应同样收集一次，但"是否触发"要等每一段效果算完才知道。
     reactions = _collect_reactions(ctx) if allow_reactions else []
 
@@ -645,7 +647,9 @@ def execute_effects(
             return
 
         # 参数修正：目标标签（如"亡灵怕火"）在这里改数值，处理器只看结果。
-        prepared = apply_modifiers(ctx, effect, hooks)
+        # 顺序：先按自身状态打折（我挥不动），再按对方特性调整（他怕火）
+        prepared = apply_modifiers(ctx, effect, caster_hooks)
+        prepared = apply_modifiers(ctx, prepared, target_hooks)
         handler(ctx, prepared)
 
         # 效果生效之后检查地块反应：这一步是"办别的事"，不是改参数。

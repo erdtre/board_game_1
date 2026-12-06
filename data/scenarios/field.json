@@ -57,6 +57,13 @@
       "name": "熔岩地带",
       "side": "neutral",
       "cell": "F6"
+    },
+    {
+      "template": "units/cliff_field.json",
+      "id": "zone_cliff",
+      "name": "崖壁",
+      "side": "neutral",
+      "cell": "G5"
     }
   ]
 }
