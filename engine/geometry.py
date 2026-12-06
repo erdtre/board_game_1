@@ -66,3 +66,22 @@ def compute_neighbors(cells: Iterable[dict[str, Any]], tol: float = 8.0) -> dict
                 out[a["id"]].append(b["id"])
                 out[b["id"]].append(a["id"])
     return out
+
+
+# --------------------------------------------------------------------------- #
+# 距离与"米"
+# --------------------------------------------------------------------------- #
+
+# 地图坐标是像素级的。约定 1 米 = 100 像素：这样相邻两格的中心大约相距 1.5 米，
+# 近战半径 1.5 米刚好够得着邻格。**这是唯一需要按地图尺度调整的常数。**
+PIXELS_PER_METER = 100.0
+
+
+def distance(a, b) -> float:
+    """两点的直线距离（地图单位 / 像素）。"""
+    return math.hypot(float(a[0]) - float(b[0]), float(a[1]) - float(b[1]))
+
+
+def meters(px: float) -> float:
+    """像素 → 米。"""
+    return px / PIXELS_PER_METER

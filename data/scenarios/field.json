@@ -1,0 +1,42 @@
+{
+  "id": "field",
+  "name": "距离实验场",
+  "map": "maps/field.json",
+  "factions": "factions/test_factions.json",
+  "units": [
+    {
+      "template": "units/skeleton.json",
+      "id": "r1",
+      "name": "刀手甲",
+      "side": "red",
+      "cell": "A1",
+      "skill_ids": [
+        "execution_strike",
+        "fire_slash"
+      ]
+    },
+    {
+      "template": "units/skeleton.json",
+      "id": "b1",
+      "name": "弓手乙",
+      "side": "blue",
+      "cell": "C2",
+      "skill_ids": [
+        "flame_bolt",
+        "lightning_bolt",
+        "mind_crush"
+      ]
+    },
+    {
+      "template": "units/skeleton.json",
+      "id": "g1",
+      "name": "游侠丙",
+      "side": "green",
+      "cell": "E4",
+      "skill_ids": [
+        "flame_bolt",
+        "execution_strike"
+      ]
+    }
+  ]
+}

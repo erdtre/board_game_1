@@ -4,7 +4,7 @@
   "tag_ids": ["fire", "ranged"],
   "ap_cost": 2,
   "target_kinds": ["other"],
-  "range": 2,
+  "range": 2, "reach": 12.0, "flat": 0.35,
   "effects": [
     { "op": "damage_add", "type": "fire", "amount": 20 }
   ],

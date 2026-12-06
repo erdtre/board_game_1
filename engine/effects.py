@@ -64,6 +64,9 @@ class EffectContext:
         default_factory=lambda: RULEBOOK
     )
     book: TagBook | None = None
+    # 距离衰减后的威力系数（1.0 = 不衰减）。由 actions.use_skill 算好传进来，
+    # op 自己不用关心距离，只按这个系数缩放。
+    power_scale: float = 1.0
 
     # ---- 便捷 ----
 
@@ -239,6 +242,9 @@ def _damage_add(ctx: EffectContext, params: dict[str, Any]) -> None:
         return
     type_id = _require_param(params, "type", "damage_add")
     amount = float(params.get("amount", 0))
+    # 只缩放"造成伤害"，不缩放治疗（负值）
+    if amount > 0 and ctx.power_scale != 1.0:
+        amount *= ctx.power_scale
     before = unit.damage_of(type_id)
     unit.add_damage(type_id, amount)
     after = unit.damage_of(type_id)

@@ -29,6 +29,7 @@ if str(ROOT) not in sys.path:
 from engine import actions  # noqa: E402
 from engine.checks import death_probability  # noqa: E402
 from engine.factions import outcome  # noqa: E402
+from engine.geometry import distance, meters  # noqa: E402
 from engine.history import History  # noqa: E402
 from engine.scenario import load_scenario  # noqa: E402
 from engine.skill import load_skills, valid_targets  # noqa: E402
@@ -57,6 +58,7 @@ HELP = """
   m <格>        当前单位移动到相邻格          例：m c07
   s <技能> <格>  当前单位对某格施放技能        例：s fire_slash c03
   t <技能>      只列出该技能当前能打的格（不施放）
+  d <技能>      打印距离→伤害→斩杀率表（距离衰减）
   e            结束当前单位行动
   r            本轮走完后，开始下一轮
   z            撤销上一步
@@ -218,6 +220,56 @@ class Game:
             tags = self.tags_text(list(unit.tags.values()))
             if tags != "-":
                 print(f"      标签：{tags}")
+    def do_dist(self, skill_id: str) -> None:
+        unit = self._active()
+        if unit is None:
+            return
+        skill = self.skills.get(skill_id)
+        if skill is None:
+            print(f"没有技能 {skill_id!r}")
+            return
+
+        base = sum(
+            float(e.get("amount", 0))
+            for e in skill.effects
+            if e.get("op") == "damage_add" and float(e.get("amount", 0)) > 0
+        )
+        name = skill.name or skill_id
+
+        if skill.reach is None:
+            print(f"\n{name}：无距离衰减（基伤 {base:g}）")
+        else:
+            print(
+                f"\n{name}：基伤 {base:g}   射程 {skill.reach:g} 米   "
+                f"前 {skill.flat:.0%} 不衰减"
+            )
+            print("  距离     威力     伤害")
+            step = 1.0
+            while step <= skill.reach + 1e-9:
+                sc = skill.power_scale(step)
+                print(f"  {step:5.1f}m  {sc:6.0%}  {base * sc:6.1f}")
+                step += 1.0
+
+        if unit.cell is None:
+            return
+        here = self.state.board.cell(unit.cell).center
+        targets = set(valid_targets(self.state, unit.id, skill, book=self.book))
+        print(f"\n  {'目标':<5}{'距离':>7}{'威力':>7}{'伤害':>7}{'斩杀率':>9}   可打")
+        for other in self.state.units.values():
+            if other.id == unit.id or not other.standing or other.cell is None:
+                continue
+            d_m = meters(distance(here, self.state.board.cell(other.cell).center))
+            sc = skill.power_scale(d_m)
+            dmg = base * sc
+            chance = death_probability(
+                other.total_damage(None) + dmg, other.resist.value
+            )
+            ok = "是" if other.cell in targets else "否"
+            print(
+                f"  {other.id:<5}{d_m:7.1f}{sc:7.0%}{dmg:7.1f}"
+                f"{chance:9.1%}   {ok}"
+            )
+
     def flush_log(self) -> None:
         entries = self.state.journal.entries
         for entry in entries[self._log_seen:]:
@@ -363,6 +415,11 @@ def main() -> None:
                 print("用法：s <技能> <格>")
                 continue
             game.do_skill(rest[0], rest[1])
+        elif cmd in ("d", "dist"):
+            if len(rest) != 1:
+                print("用法：d <技能>")
+                continue
+            game.do_dist(rest[0])
         elif cmd == "t":
             if len(rest) != 1:
                 print("用法：t <技能>")

@@ -65,6 +65,10 @@ class Skill:
     ap_cost: int = 0
     target_kinds: list[str] = field(default_factory=lambda: ["other"])
     range: int = 1
+    # 有效射程（米）。None = 不做距离衰减（自疗、溃逃这类）。
+    reach: float | None = None
+    # reach 的多少比例内不掉伤害；之后线性衰减到 reach 处归零。
+    flat: float = 0.0
     effects: list[dict[str, Any]] = field(default_factory=list)
     desc: str = ""
 
@@ -75,6 +79,10 @@ class Skill:
             raise SkillError(f"技能 {self.id!r} 的行动力消耗不能为负: {self.ap_cost}")
         if self.range < 0:
             raise SkillError(f"技能 {self.id!r} 的射程不能为负: {self.range}")
+        if self.reach is not None and self.reach <= 0:
+            raise SkillError(f"技能 {self.id!r} 的 reach 必须大于 0（不想衰减就别写这个字段）")
+        if not (0.0 <= self.flat < 1.0):
+            raise SkillError(f"技能 {self.id!r} 的 flat 必须在 [0,1) 之间: {self.flat}")
         if not self.target_kinds:
             raise SkillError(f"技能 {self.id!r} 至少要允许一种目标类型")
         for kind in self.target_kinds:
@@ -90,6 +98,23 @@ class Skill:
                     f"技能 {self.id!r} 的第 {i} 个效果不是合法字典（必须含字符串 op）: {eff!r}"
                 )
 
+    def power_scale(self, dist_m: float) -> float:
+        """按距离给出威力系数（0~1）。
+
+        `flat` 比例内不掉；之后线性衰减，到 `reach` 处归零。
+        `reach` 为 None 时永远返回 1（不做距离衰减）。
+        """
+        if self.reach is None:
+            return 1.0
+        if dist_m <= self.flat * self.reach:
+            return 1.0
+        if dist_m >= self.reach:
+            return 0.0
+        span = self.reach * (1.0 - self.flat)
+        if span <= 0:
+            return 0.0
+        return (self.reach - dist_m) / span
+
     def allows(self, kind: str) -> bool:
         return kind in self.target_kinds
 
@@ -101,6 +126,8 @@ class Skill:
             "ap_cost": self.ap_cost,
             "target_kinds": list(self.target_kinds),
             "range": self.range,
+            "reach": self.reach,
+            "flat": self.flat,
             "effects": [dict(e) for e in self.effects],
             "desc": self.desc,
         }
@@ -114,6 +141,8 @@ class Skill:
             ap_cost=int(data.get("ap_cost", 0)),
             target_kinds=list(data.get("target_kinds", ["other"])),
             range=int(data.get("range", 1)),
+            reach=None if data.get("reach") is None else float(data["reach"]),
+            flat=float(data.get("flat", 0.0)),
             effects=list(data.get("effects", [])),
             desc=data.get("desc", ""),
         )

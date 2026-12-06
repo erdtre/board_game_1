@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from . import checks as _checks  # noqa: F401  导入即注册默认判定规则（execution / mind_shatter）
 from .effects import EffectContext, execute_effects
 from .journal import KIND_ACTION
+from .geometry import distance, meters
 from .skill import Skill, check_target
 from .state import GameState
 from .tags import ACTION_COST_ADD_CAP, TagBook, action_cost_add_of
@@ -167,6 +168,13 @@ def use_skill(
         target_unit=target_unit.id if target_unit is not None else "",
     )
 
+    # 距离衰减：只对声明了 reach 的技能生效
+    scale = 1.0
+    if skill.reach is not None and caster.cell is not None:
+        start = state.board.cell(caster.cell).center
+        end = state.board.cell(target_cell).center
+        scale = skill.power_scale(meters(distance(start, end)))
+
     ctx = EffectContext(
         state=state,
         target_cell=target_cell,
@@ -175,6 +183,7 @@ def use_skill(
         skill=skill,
         rng=rng if rng is not None else random.Random(),
         book=book,
+        power_scale=scale,
     )
     execute_effects(ctx, skill.effects)
     state.validate()
