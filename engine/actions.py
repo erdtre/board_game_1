@@ -20,8 +20,10 @@ from dataclasses import dataclass
 from . import checks as _checks  # noqa: F401  导入即注册默认判定规则（execution / mind_shatter）
 from .effects import EffectContext, execute_effects
 from .journal import KIND_ACTION
-from .geometry import distance, meters
-from .skill import Skill, check_target
+import math
+
+from .geometry import PIXELS_PER_METER, unit_xy
+from .skill import Skill, check_target, distance_m
 from .state import GameState
 from .tags import ACTION_COST_ADD_CAP, TagBook, action_cost_add_of
 from .unit import Unit
@@ -33,7 +35,11 @@ __all__ = [
     "use_skill",
     "move_cost",
     "skill_cost",
+    "move_to",
 ]
+
+# 两个单位中心的最小间距（米）：再近就算重叠
+MIN_UNIT_GAP = 0.7
 
 # 走一格**最多**比基础多花几点行动力。
 # 雪原（减速 +1、寒冷 +1）正好用满 → 3AP/格，这已经是"疼但还能走"的上限。
@@ -170,10 +176,8 @@ def use_skill(
 
     # 距离衰减：只对声明了 reach 的技能生效
     scale = 1.0
-    if skill.reach is not None and caster.cell is not None:
-        start = state.board.cell(caster.cell).center
-        end = state.board.cell(target_cell).center
-        scale = skill.power_scale(meters(distance(start, end)))
+    if skill.reach is not None:
+        scale = skill.power_scale(distance_m(state, caster, target_cell))
 
     ctx = EffectContext(
         state=state,
@@ -186,5 +190,75 @@ def use_skill(
         power_scale=scale,
     )
     execute_effects(ctx, skill.effects)
+    state.validate()
+    return _OK
+
+
+def move_to(
+    state: GameState,
+    unit_id: str,
+    x: float,
+    y: float,
+    *,
+    book: TagBook | None = None,
+) -> ActionResult:
+    """走到连续坐标 (x, y)。**自由移动**：没有格子，按直线距离扣行动力。
+
+    约定：1 米 = 1 点行动力。所以 5 点行动力的单位最多走 5 米，
+    走多远就少多少行动力——"走位 vs 出手"是同一个池子的取舍。
+
+    暂时不做障碍和绕路：直线可达。地块标签仍按"最近的格"算（格是区域，不是位置）。
+    """
+    try:
+        unit = state.unit(unit_id)
+    except KeyError:
+        return _fail(f"角色 {unit_id!r} 不存在")
+
+    if not unit.standing:
+        return _fail(f"{unit.name or unit.id} 已失去战斗能力，无法行动")
+    here = unit_xy(state.board, unit)
+    if here is None:
+        return _fail(f"{unit.name or unit.id} 不在棋盘上")
+
+    target = (float(x), float(y))
+    gap = math.dist(here, target)
+    if gap < 1e-6:
+        return _fail("已经在该位置上了")
+
+    cost = round(gap, 2)
+    if unit.ap < cost:
+        return _fail(f"行动力不足：需要 {cost:.1f}，现有 {unit.ap:.1f}")
+
+    for other in state.units.values():
+        if other.id == unit.id or not other.standing:
+            continue
+        other_xy = unit_xy(state.board, other)
+        if other_xy is None:
+            continue
+        if math.dist(other_xy, target) < MIN_UNIT_GAP:
+            return _fail(f"离 {other.name or other.id} 太近（至少 {MIN_UNIT_GAP} 米）")
+
+    origin_cell = unit.cell
+    unit.add_ap(-cost)
+    unit.pos = target
+
+    nearest = min(
+        state.board.cells.values(),
+        key=lambda c: math.dist(
+            (c.center[0] / PIXELS_PER_METER, c.center[1] / PIXELS_PER_METER), target
+        ),
+    )
+    unit.cell = nearest.id
+
+    state.journal.add(
+        round_no=state.round_no,
+        kind=KIND_ACTION,
+        actor=unit.id,
+        action="move_to",
+        target=f"{target[0]:.1f},{target[1]:.1f}",
+        before=origin_cell,
+        after=nearest.id,
+        note=f"自由移动 {cost:.2f} 米，消耗 {cost:.1f} 行动力，剩余 {unit.ap:.1f}",
+    )
     state.validate()
     return _OK

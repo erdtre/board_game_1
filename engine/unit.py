@@ -315,6 +315,8 @@ class Unit:
     name: str = ""
     side: str = "neutral"
     cell: str | None = None
+    # 连续位置（米）。None = 还没定位；场景加载时会用所在格的中心补齐。
+    pos: tuple[float, float] | None = None
     standing: bool = True
     image: str = ""
     ap: float = 0.0
@@ -446,6 +448,7 @@ class Unit:
             "name": self.name,
             "side": self.side,
             "cell": self.cell,
+            "pos": list(self.pos) if self.pos is not None else None,
             "standing": self.standing,
             "image": self.image,
             "ap": _num(self.ap),
@@ -467,6 +470,7 @@ class Unit:
             name=data.get("name", ""),
             side=data.get("side", "neutral"),
             cell=data.get("cell"),
+            pos=tuple(data["pos"]) if data.get("pos") else None,
             standing=bool(data.get("standing", True)),
             image=data.get("image", ""),
             ap=float(data.get("ap", 0)),

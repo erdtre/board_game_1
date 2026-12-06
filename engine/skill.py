@@ -30,7 +30,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from .geometry import PIXELS_PER_METER, distance
+import math
+
+from .geometry import PIXELS_PER_METER, cell_xy, distance, unit_xy  # noqa: F401
 from .state import GameState
 from .tags import TagBook, action_cost_add_of
 from .unit import Unit
@@ -190,10 +192,18 @@ _OK = TargetCheck(True)
 
 
 def distance_m(state: GameState, caster: Unit, cell_id: str) -> float:
-    """施法者到某一格的直线距离（米）。"""
-    a = state.board.cell(caster.cell).center
-    b = state.board.cell(cell_id).center
-    return distance(a, b) / PIXELS_PER_METER
+    """施法者到某一格（或站在格上的单位）的直线距离（米）。
+
+    用连续坐标，所以"站在这格中间"和"站在这格边缘"会有不同结果。
+    """
+    a = unit_xy(state.board, caster)
+    if a is None:
+        return 0.0
+    occupant = state.unit_at(cell_id)
+    b = unit_xy(state.board, occupant) if occupant is not None else cell_xy(state.board, cell_id)
+    if b is None:
+        return 0.0
+    return math.dist(a, b)
 
 
 def target_kind(state: GameState, caster: Unit, cell_id: str) -> str:

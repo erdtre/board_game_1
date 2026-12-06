@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from .board import load_board
+from .geometry import PIXELS_PER_METER
 from .factions import load_factions
 from .state import GameState
 from .unit import TagRef, Unit, load_template
@@ -98,5 +99,11 @@ def build_state(cfg: dict[str, Any], root: str | Path) -> GameState:
         if spec.get("skill_ids"):
             unit.skill_ids = list(spec["skill_ids"])
         state.place(unit, spec["cell"])
+        # 连续位置：场景里写了 pos 就用它，否则用格子中心（米）
+        if spec.get("pos"):
+            unit.pos = (float(spec["pos"][0]), float(spec["pos"][1]))
+        else:
+            center = board.cell(unit.cell).center
+            unit.pos = (center[0] / PIXELS_PER_METER, center[1] / PIXELS_PER_METER)
 
     return state

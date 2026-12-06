@@ -85,3 +85,24 @@ def distance(a, b) -> float:
 def meters(px: float) -> float:
     """像素 → 米。"""
     return px / PIXELS_PER_METER
+
+def unit_xy(board, unit) -> tuple[float, float] | None:
+    """单位的连续坐标（米）。
+
+    优先用自己的 `pos`；没有就退回所在格的中心。这是"位置"的唯一出口，
+    别处不要再自己算，否则迟早有两套坐标说法。
+    """
+    pos = getattr(unit, "pos", None)
+    if pos is not None:
+        return (float(pos[0]), float(pos[1]))
+    cell_id = getattr(unit, "cell", None)
+    if cell_id is None:
+        return None
+    center = board.cell(cell_id).center
+    return (center[0] / PIXELS_PER_METER, center[1] / PIXELS_PER_METER)
+
+
+def cell_xy(board, cell_id: str) -> tuple[float, float]:
+    """某一格的中心坐标（米）。"""
+    center = board.cell(cell_id).center
+    return (center[0] / PIXELS_PER_METER, center[1] / PIXELS_PER_METER)
