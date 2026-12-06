@@ -1,0 +1,7 @@
+{
+  "factions": [
+    { "id": "red",   "name": "赤军", "color": "#c0392b" },
+    { "id": "blue",  "name": "苍骑", "color": "#2980b9" },
+    { "id": "green", "name": "翠林", "color": "#27ae60" }
+  ]
+}

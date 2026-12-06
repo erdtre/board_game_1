@@ -1,0 +1,14 @@
+{
+  "id": "flee",
+  "name": "溃逃",
+  "tag_ids": ["rout", "self"],
+  "ap_cost": 1,
+  "target_kinds": ["self"],
+  "range": 0,
+  "effects": [
+    { "op": "damage_add", "type": "rout", "amount": 100 },
+    { "op": "resist_add", "amount": -1000 },
+    { "op": "death_check", "rule": "rout" }
+  ],
+  "desc": "丢下阵地逃跑。先把死亡抗性扣爆（-1000，任何单位都会归零），再堆 100 点溃逃伤害，然后立刻做一次溃逃判定——必定失去战斗能力，移出棋盘。"
+}

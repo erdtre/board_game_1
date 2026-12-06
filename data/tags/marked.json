@@ -1,0 +1,11 @@
+{
+  "id": "marked",
+  "label": "标记",
+  "stackable": false,
+  "duration_default": 2,
+  "hooks": {
+    "on_incoming_skill": [
+      { "op": "param_mul", "field": "amount", "value": 1.25 }
+    ]
+  }
+}

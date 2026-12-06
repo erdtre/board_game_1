@@ -1,0 +1,45 @@
+{
+  "id": "demo1",
+  "name": "测试场景",
+  "map": "maps/voronoi_map.json",
+  "factions": "factions/test_factions.json",
+  "units": [
+    {
+      "template": "units/skeleton.json",
+      "id": "r1",
+      "name": "骷髅兵甲",
+      "side": "red",
+      "cell": "c05",
+      "skill_ids": [
+        "execution_strike",
+        "self_mend",
+        "flee"
+      ]
+    },
+    {
+      "template": "units/skeleton.json",
+      "id": "b1",
+      "name": "骷髅兵乙",
+      "side": "blue",
+      "cell": "c06",
+      "skill_ids": [
+        "flame_bolt",
+        "fire_slash",
+        "lightning_bolt",
+        "execution_strike",
+        "flee"
+      ]
+    },
+    {
+      "template": "units/skeleton.json",
+      "id": "g1",
+      "name": "骷髅兵丙",
+      "side": "green",
+      "cell": "c12",
+      "skill_ids": [
+        "mind_crush",
+        "flee"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "oil_slick",
+  "label": "油污",
+  "scope": "cell",
+  "stackable": false,
+  "duration_default": null,
+  "reactions": [
+    {
+      "when": { "damage_type": "fire" },
+      "effects": [
+        { "op": "cell_tag_remove", "selector": "target_cell", "tag": "oil_slick" },
+        { "op": "cell_tag_add", "selector": "adjacent", "tag": "flame_field", "duration": 2 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "id": "ranged",
+  "label": "远程",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

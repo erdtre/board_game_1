@@ -1,0 +1,406 @@
+:root {
+  --bg: #10151d;
+  --bg-panel: #161d28;
+  --bg-panel-2: #1b2330;
+  --line: #2a3546;
+  --text: #dbe4f0;
+  --muted: #7f8ea3;
+  --accent: #e0b45c;
+  --cell: #1b2330;
+  --cell-hover: #243044;
+  --danger: #c0503a;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+  font-size: 14px;
+}
+
+body {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  height: 100vh;
+  overflow: hidden;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  background: linear-gradient(180deg, #182130, #131a24);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: 2px;
+  color: var(--accent);
+}
+
+.meta {
+  display: flex;
+  gap: 14px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.meta #outcome { color: var(--accent); }
+
+.tools { margin-left: auto; display: flex; gap: 8px; }
+
+button {
+  background: var(--bg-panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 14px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+button:hover { border-color: var(--accent); color: var(--accent); }
+
+main {
+  display: flex;
+  min-height: 0;
+}
+
+#board-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  background: radial-gradient(circle at 40% 30%, #1b2533, #0d1219 70%);
+}
+
+#board { width: 100%; height: 100%; display: block; }
+
+.terrain { pointer-events: none; }
+
+/* ---- 棋盘 ---- */
+
+.cell polygon {
+  fill: rgba(27, 35, 48, .10);
+  stroke: var(--line);
+  stroke-width: 2;
+  transition: fill .15s, stroke .15s;
+  cursor: pointer;
+}
+
+.cell polygon:hover { fill: var(--cell-hover); stroke: #4a5f7d; }
+
+.cell.tagged polygon {
+  fill: rgba(58, 36, 24, .78);
+  stroke: #8a5330;
+}
+
+.cell.selected polygon {
+  stroke: var(--accent);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 6px rgba(224, 180, 92, .55));
+}
+
+.cell-label {
+  fill: #8fa1b8;
+  font-size: 18px;
+  text-anchor: middle;
+  pointer-events: none;
+  user-select: none;
+}
+
+.unit { cursor: pointer; }
+.unit .disc { stroke: #0b0f15; stroke-width: 2.5; }
+.unit .initial {
+  fill: #0b0f15;
+  font-size: 22px;
+  font-weight: 700;
+  text-anchor: middle;
+  dominant-baseline: central;
+  pointer-events: none;
+  user-select: none;
+}
+.unit.selected .disc {
+  stroke: var(--accent);
+  stroke-width: 3.5;
+  filter: drop-shadow(0 0 8px rgba(224, 180, 92, .7));
+}
+.unit.down { opacity: .25; }
+
+/* ---- 侧栏 ---- */
+
+#side {
+  width: 380px;
+  flex: 0 0 380px;
+  border-left: 1px solid var(--line);
+  background: var(--bg-panel);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.panel {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  overflow: visible;
+}
+
+.panel h2 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  letter-spacing: 1px;
+}
+
+#selection { flex: 0 0 auto; }
+
+.log-panel { flex: 0 0 auto; border-bottom: none; margin-top: auto; }
+
+.log-panel .log { overflow: visible; }
+
+.muted { color: var(--muted); margin: 0; }
+
+.title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.title strong { font-size: 16px; }
+.title .side-tag { font-size: 12px; color: var(--muted); }
+
+table.kv { width: 100%; border-collapse: collapse; }
+table.kv th, table.kv td {
+  text-align: left;
+  padding: 2px 0;
+  font-weight: 400;
+  font-size: 13px;
+  vertical-align: top;
+}
+table.kv th { color: var(--muted); width: 84px; }
+
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.chip {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 9px;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--bg-panel-2);
+}
+.chip.tag { border-color: #4a5f7d; }
+.chip.skill { border-color: var(--accent); color: var(--accent); }
+
+.dmg-row { display: flex; gap: 8px; font-size: 13px; }
+.dmg-type { color: var(--muted); min-width: 60px; }
+.dmg-val { color: var(--danger); font-weight: 600; }
+
+.log {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.log li {
+  padding: 3px 0;
+  border-bottom: 1px dashed #212b3a;
+  color: #b9c6d8;
+  word-break: break-all;
+}
+
+.log li:first-child { color: var(--text); }
+
+footer {
+  padding: 7px 18px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  background: rgba(192, 80, 58, .92);
+  color: #fff;
+  padding: 7px 16px;
+  border-radius: 6px;
+  font-size: 13px;
+  max-width: 80%;
+}
+
+#toast[hidden] { display: none; }
+
+/* ---- 交互高亮 ---- */
+
+.cell.movable polygon { fill: rgba(22, 41, 29, .42); stroke: #3f7a55; }
+.cell.movable:hover polygon { fill: #1d3a29; }
+.cell.targetable polygon { fill: rgba(51, 29, 26, .45); stroke: #a8543f; }
+.cell.targetable:hover polygon { fill: #4a2620; }
+
+.unit .ring {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 5;
+  opacity: .85;
+}
+
+button.primary { border-color: var(--accent); color: var(--accent); }
+button.primary:hover { background: #2a2418; }
+
+.skill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  border-radius: 999px;
+  padding: 3px 11px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.skill-btn .cost { color: var(--muted); font-size: 11px; }
+.skill-btn:hover { background: #2a2418; }
+.skill-btn.active { background: var(--accent); color: #10151d; }
+.skill-btn.active .cost { color: #4a3c22; }
+.skill-btn.poor { border-color: var(--line); color: var(--muted); cursor: not-allowed; }
+
+#toast.error { background: rgba(192, 80, 58, .95); }
+#toast.info { background: rgba(58, 120, 192, .95); }
+
+/* ---- 底栏撤销 ---- */
+
+footer { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+footer button, footer .link { white-space: nowrap; flex: 0 0 auto; }
+#hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+button.ghost {
+  padding: 2px 12px;
+  font-size: 12px;
+  background: transparent;
+  border-radius: 5px;
+}
+
+button.ghost:disabled { opacity: .35; cursor: default; }
+button.ghost:disabled:hover { border-color: var(--line); color: var(--text); }
+
+/* ---- 技能详情 ---- */
+
+.skill-list { display: flex; flex-direction: column; gap: 6px; }
+.skill-row { display: flex; align-items: center; gap: 6px; }
+
+.info-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 11px;
+  font-style: italic;
+  color: var(--muted);
+  border-color: var(--line);
+  background: transparent;
+}
+
+.info-btn.on, .info-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+.skill-card {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: #141b25;
+}
+
+.skill-card .title { margin-bottom: 6px; }
+
+.effects {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.effects li::marker { color: var(--accent); }
+
+.desc { margin: 8px 0 0; font-size: 12px; line-height: 1.6; }
+
+.chip.clickable { cursor: pointer; }
+.chip.clickable:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ---- 试算浮层 ---- */
+
+#preview {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  max-width: 300px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: 6px;
+  background: rgba(20, 27, 37, .96);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .45);
+  pointer-events: none;
+}
+
+#preview .title { margin-bottom: 6px; }
+
+#preview[hidden] { display: none; }
+
+/* ---- 地形底色：按地块类型区分，暖色只留给"会伤人"的状态 ---- */
+
+.cell.terrain-grass polygon { fill: rgba(38, 54, 32, .10); }
+.cell.terrain-river polygon { fill: rgba(26, 52, 72, .10); }
+.cell.terrain-swamp polygon { fill: rgba(44, 42, 30, .10); }
+.cell.terrain-hill polygon { fill: rgba(52, 48, 42, .10); }
+.cell.terrain-forest polygon { fill: rgba(30, 47, 38, .10); }
+.cell.terrain-stone polygon { fill: rgba(56, 56, 58, .10); }
+.cell.terrain-snow polygon { fill: rgba(150, 172, 194, .10); }
+.cell.terrain-sand polygon { fill: rgba(126, 104, 62, .10); }
+.cell.terrain-lava polygon { fill: rgba(126, 44, 22, .10); }
+.cell.terrain-ruins polygon { fill: rgba(64, 58, 52, .10); }
+
+.cell.danger polygon { fill: rgba(74, 36, 22, .42); stroke: #a8543f; }
+
+footer .link { color: var(--muted); text-decoration: none; margin-right: 6px; }
+footer .link:hover { color: var(--accent); }
+
+/* ---- 场景选择 ---- */
+
+.pick {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.pick select {
+  background: var(--bg-panel-2);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 3px 6px;
+  font-size: 12px;
+  font-family: inherit;
+}

@@ -1,0 +1,12 @@
+{
+  "id": "burning",
+  "label": "灼烧",
+  "stackable": true,
+  "duration_default": 3,
+  "scale_by_stacks": true,
+  "hooks": {
+    "turn_start": [
+      { "op": "damage_add", "type": "fire", "amount": 3 }
+    ]
+  }
+}

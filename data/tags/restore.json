@@ -1,0 +1,7 @@
+{
+  "id": "restore",
+  "label": "恢复",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

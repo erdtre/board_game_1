@@ -1,0 +1,7 @@
+{
+  "id": "hasted",
+  "label": "迅捷",
+  "stackable": false,
+  "duration_default": 2,
+  "passive_add": { "initiative": 2 }
+}

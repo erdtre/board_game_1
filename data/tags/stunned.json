@@ -1,0 +1,11 @@
+{
+  "id": "stunned",
+  "label": "眩晕",
+  "stackable": false,
+  "duration_default": 1,
+  "hooks": {
+    "turn_start": [
+      { "op": "ap_add", "amount": -999 }
+    ]
+  }
+}

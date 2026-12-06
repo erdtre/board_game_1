@@ -1,0 +1,16 @@
+{
+  "id": "frost_weak",
+  "label": "畏寒",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {
+    "on_incoming_skill": [
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 1.5,
+        "when": { "damage_type": "frost" }
+      }
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+"""多边形几何小工具：给编辑器用。
+
+为什么几何不参与游戏规则
+------------------------
+引擎只认"格子 id + 邻接表"，从不看坐标。所以手绘的地图**允许留缝、允许轻微重叠**，
+只影响点选（后画的在上层），不会让规则出错。这对手绘很重要：
+要贴着河岸描一条窄长的行省，强行严丝合缝反而画不出来。
+
+这里只解决两件事：
+1. 点到线段的距离（判断两个多边形挨得多近）；
+2. 由"挨得够近"推出邻接表——手绘的格子几乎不可能共享顶点。
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Iterable, Sequence
+
+__all__ = ["point_segment_distance", "polygons_gap", "compute_neighbors"]
+
+Point = tuple[float, float]
+
+
+def point_segment_distance(p: Sequence[float], a: Sequence[float], b: Sequence[float]) -> float:
+    """点 p 到线段 ab 的最短距离。"""
+    px, py = float(p[0]), float(p[1])
+    ax, ay = float(a[0]), float(a[1])
+    bx, by = float(b[0]), float(b[1])
+    dx, dy = bx - ax, by - ay
+    if dx == 0 and dy == 0:
+        return math.hypot(px - ax, py - ay)
+    t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def polygons_gap(a: Sequence[Sequence[float]], b: Sequence[Sequence[float]]) -> float:
+    """两个多边形的边界最短距离（只比边界，不比内部）。"""
+    if len(a) < 2 or len(b) < 2:
+        return float("inf")
+    best = float("inf")
+    for poly_a, poly_b in ((a, b), (b, a)):
+        n = len(poly_a)
+        for i in range(n):
+            p = poly_a[i]
+            q = poly_a[(i + 1) % n]
+            for r in poly_b:
+                d = point_segment_distance(r, p, q)
+                if d < best:
+                    best = d
+    return best
+
+
+def compute_neighbors(cells: Iterable[dict[str, Any]], tol: float = 8.0) -> dict[str, list[str]]:
+    """由多边形距离推出邻接表。
+
+    两个格的边界距离 <= tol 就算相邻。阈值给得宽一点（默认 8 像素），
+    因为手绘时两格之间常留一条细缝，那是画法问题，不是"隔着一堵墙"。
+    """
+    items = [{ "id": c["id"], "polygon": c.get("polygon", []) } for c in cells]
+    out: dict[str, list[str]] = {item["id"]: [] for item in items}
+    for i in range(len(items)):
+        for j in range(i + 1, len(items)):
+            a, b = items[i], items[j]
+            if polygons_gap(a["polygon"], b["polygon"]) <= tol:
+                out[a["id"]].append(b["id"])
+                out[b["id"]].append(a["id"])
+    return out

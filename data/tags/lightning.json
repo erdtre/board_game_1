@@ -1,0 +1,7 @@
+{
+  "id": "lightning",
+  "label": "闪电",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

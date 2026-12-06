@@ -1,0 +1,7 @@
+{
+  "id": "mind",
+  "label": "心灵",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

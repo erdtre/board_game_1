@@ -1,0 +1,18 @@
+{
+  "id": "exposed",
+  "label": "破防",
+  "stackable": false,
+  "duration_default": 2,
+  "hooks": {
+    "turn_start": [
+      {
+        "op": "stat_modifier",
+        "id": "exposed:resist",
+        "stat": "resist",
+        "kind": "add",
+        "value": -15,
+        "duration": 2
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "id": "execution_strike",
+  "name": "断魂一击",
+  "tag_ids": ["execution", "physical"],
+  "ap_cost": 2,
+  "target_kinds": ["other"],
+  "range": 1,
+  "effects": [
+    { "op": "damage_add", "type": "physical", "amount": 15 },
+    { "op": "death_check", "rule": "execution" }
+  ],
+  "desc": "近身斩击，随后强制进行一次死亡判定。"
+}

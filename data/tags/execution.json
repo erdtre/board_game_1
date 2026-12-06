@@ -1,0 +1,7 @@
+{
+  "id": "execution",
+  "label": "处决",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

@@ -1,0 +1,22 @@
+{
+  "id": "holy_sworn",
+  "label": "圣职者",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {
+    "on_incoming_skill": [
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 0.5,
+        "when": { "damage_type": "shadow" }
+      },
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 0.5,
+        "when": { "damage_type": "holy" }
+      }
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": "undead",
+  "label": "亡灵",
+  "stackable": false,
+  "duration_default": null,
+  "priority": 10,
+  "hooks": {}
+}

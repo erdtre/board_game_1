@@ -1,0 +1,22 @@
+{
+  "id": "snowdrift",
+  "label": "积雪",
+  "scope": "cell",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {
+    "turn_start": [
+      { "op": "tag_add", "tag": "slowed", "duration": 2, "refresh": true },
+      { "op": "tag_add", "tag": "chilled", "duration": 2, "refresh": true }
+    ]
+  },
+  "reactions": [
+    {
+      "when": { "damage_type": "fire" },
+      "effects": [
+        { "op": "cell_tag_remove", "selector": "target_cell", "tag": "snowdrift" },
+        { "op": "cell_tag_add", "selector": "target_cell", "tag": "mud", "duration": 2 }
+      ]
+    }
+  ]
+}

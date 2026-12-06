@@ -1,0 +1,7 @@
+{
+  "id": "humanoid",
+  "label": "人形",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

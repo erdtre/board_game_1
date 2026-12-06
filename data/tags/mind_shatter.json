@@ -1,0 +1,7 @@
+{
+  "id": "mind_shatter",
+  "label": "心灵破碎",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

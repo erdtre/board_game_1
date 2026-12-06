@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>棋盘战棋</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>棋盘战棋</h1>
+    <label class="pick">场景 <select id="scenario"></select></label>
+    <div class="meta">
+      <span id="round">轮 0</span>
+      <span id="turn">—</span>
+      <span id="outcome"></span>
+    </div>
+    <div class="tools">
+      <button id="btn-start-round" type="button" class="primary">开始回合</button>
+      <button id="btn-end-turn" type="button">结束行动</button>
+      <button id="btn-reload" type="button">刷新</button>
+      <button id="btn-reset" type="button">重开</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="board-wrap">
+      <svg id="board" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet"></svg>
+      <div id="preview" hidden></div>
+      <div id="toast" hidden></div>
+    </section>
+
+    <aside id="side">
+      <section class="panel" id="selection">
+        <p class="muted">点击棋盘上的棋子开始</p>
+      </section>
+
+      <section class="panel log-panel">
+        <h2>战斗日志</h2>
+        <ol id="log" class="log"></ol>
+      </section>
+    </aside>
+  </main>
+
+  <footer>
+    <button id="btn-undo" type="button" class="ghost" disabled>撤销</button>
+    <button id="btn-redo" type="button" class="ghost" disabled>重做</button>
+    <a class="link" href="/editor.html" title="编辑地图">编辑地图</a>
+    <span id="hint">选中棋子 → 绿格=可走，点它移动；点技能后红格=可打，悬停红格可试算，点它施放。Esc 取消。</span>
+  </footer>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "id": "pyromancer",
+  "name": "火术士",
+  "initiative": 11,
+  "resist": 5,
+  "ap_max": 5,
+  "damage": {},
+  "tag_ids": ["humanoid", "frost_weak"],
+  "skill_ids": ["flame_bolt", "fire_slash"]
+}

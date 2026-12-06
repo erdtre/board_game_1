@@ -1,0 +1,7 @@
+{
+  "id": "shadow",
+  "label": "暗影",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

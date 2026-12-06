@@ -1,0 +1,7 @@
+{
+  "id": "frost",
+  "label": "冰霜",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

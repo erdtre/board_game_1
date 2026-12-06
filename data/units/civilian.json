@@ -1,0 +1,10 @@
+{
+  "id": "civilian",
+  "name": "平民",
+  "initiative": 10,
+  "resist": 10,
+  "ap_max": 5,
+  "damage": {},
+  "tag_ids": ["humanoid"],
+  "skill_ids": []
+}

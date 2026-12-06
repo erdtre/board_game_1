@@ -1,0 +1,11 @@
+{
+  "id": "shocked",
+  "label": "麻痹",
+  "stackable": false,
+  "duration_default": 1,
+  "hooks": {
+    "turn_start": [
+      { "op": "ap_add", "amount": -1 }
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "id": "fire",
+  "label": "火焰",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

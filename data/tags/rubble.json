@@ -1,0 +1,12 @@
+{
+  "id": "rubble",
+  "label": "瓦砾",
+  "scope": "cell",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {
+    "turn_start": [
+      { "op": "tag_add", "tag": "slowed", "duration": 2, "refresh": true }
+    ]
+  }
+}

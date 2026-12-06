@@ -1,0 +1,8 @@
+{
+  "id": "slowed",
+  "label": "减速",
+  "stackable": false,
+  "duration_default": 2,
+  "move_cost_add": 1,
+  "hooks": {}
+}

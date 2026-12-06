@@ -1,0 +1,7 @@
+{
+  "id": "holy",
+  "label": "神圣",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

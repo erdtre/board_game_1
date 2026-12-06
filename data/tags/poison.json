@@ -1,0 +1,7 @@
+{
+  "id": "poison",
+  "label": "毒素",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

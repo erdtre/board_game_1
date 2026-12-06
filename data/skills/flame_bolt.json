@@ -1,0 +1,12 @@
+{
+  "id": "flame_bolt",
+  "name": "火焰箭",
+  "tag_ids": ["fire", "ranged"],
+  "ap_cost": 2,
+  "target_kinds": ["other"],
+  "range": 2,
+  "effects": [
+    { "op": "damage_add", "type": "fire", "amount": 20 }
+  ],
+  "desc": "远程火焰冲击。"
+}

@@ -1,0 +1,181 @@
+"""动作：移动与施法。规则层的"做"——校验通过之后真正改状态。
+
+分工
+----
+- `skill.check_target`  回答"能不能打"（P4-a）
+- `effects.execute_effects` 回答"打出去发生什么"（P4-b）
+- 本模块负责中间的管道：扣行动力、建上下文、写动作头日志、收尾校验
+
+为什么动作要单独一层，而不是让调用方自己扣 AP 再调效果
+----------------------------------------------------
+"扣了 AP 但效果没执行"和"效果执行了但没扣 AP"是两种很难察觉的状态不一致。
+把这段收在一个函数里，调用方只有"成功"和"失败（什么都没发生）"两种结局。
+"""
+
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass
+
+from . import checks as _checks  # noqa: F401  导入即注册默认判定规则（execution / mind_shatter）
+from .effects import EffectContext, execute_effects
+from .journal import KIND_ACTION
+from .skill import Skill, check_target
+from .state import GameState
+from .tags import ACTION_COST_ADD_CAP, TagBook, action_cost_add_of
+from .unit import Unit
+
+__all__ = [
+    "ActionResult",
+    "MOVE_COST_ADD_CAP",
+    "move",
+    "use_skill",
+    "move_cost",
+    "skill_cost",
+]
+
+# 走一格**最多**比基础多花几点行动力。
+# 雪原（减速 +1、寒冷 +1）正好用满 → 3AP/格，这已经是"疼但还能走"的上限。
+# 不封顶的话，减速 + 寒冷 + 泥泞就是 4AP/格，3AP 的单位站上去等于被钉死，
+# 负反馈过强而且玩家看不出是哪条标签造成的。
+MOVE_COST_ADD_CAP = ACTION_COST_ADD_CAP
+
+
+def move_cost(unit: Unit, book: TagBook | None = None) -> int:
+    """走一格要花几点行动力。
+
+    基础 1，加上两条来源的 `stacks` 加权和：`move_cost_add`（只管移动，如「减速」）
+    与 `action_cost_add`（连技能一起加价，如「寒冷」）。加总封顶 `MOVE_COST_ADD_CAP`，
+    所以最多 3AP/格。负值同样夹到 0，不会让移动变成免费或倒赚。
+    """
+    extra = 0
+    if book is not None:
+        for ref in unit.tags.values():
+            tag_def = book.get(ref.id)
+            if tag_def is not None:
+                extra += (tag_def.move_cost_add + tag_def.action_cost_add) * max(1, ref.stacks)
+    extra = max(0, min(extra, MOVE_COST_ADD_CAP))
+    return 1 + extra
+
+
+def skill_cost(unit: Unit, skill: Skill, book: TagBook | None = None) -> int:
+    """放一个技能要花几点行动力 = 技能自己的 `ap_cost` + 标签加价（如「寒冷」+1）。"""
+    return skill.ap_cost + action_cost_add_of(unit, book)
+
+
+@dataclass(frozen=True, slots=True)
+class ActionResult:
+    """动作结果。`ok` 为假时 `reason` 是可以直接显示给玩家的原因。"""
+
+    ok: bool
+    reason: str = ""
+
+    def __bool__(self) -> bool:
+        return self.ok
+
+
+def _fail(reason: str) -> ActionResult:
+    return ActionResult(False, reason)
+
+
+_OK = ActionResult(True)
+
+
+def move(
+    state: GameState,
+    unit_id: str,
+    dest_cell: str,
+    *,
+    book: TagBook | None = None,
+) -> ActionResult:
+    """走一格。消耗 `move_cost()` 点行动力（通常 1）。"""
+    try:
+        unit = state.unit(unit_id)
+    except KeyError:
+        return _fail(f"角色 {unit_id!r} 不存在")
+
+    if not unit.standing:
+        return _fail(f"{unit.name or unit.id} 已失去战斗能力，无法行动")
+    if unit.cell is None:
+        return _fail(f"{unit.name or unit.id} 不在棋盘上")
+    if dest_cell not in state.board:
+        return _fail(f"目标格 {dest_cell!r} 不存在")
+    if dest_cell == unit.cell:
+        return _fail("已经在该格上了")
+
+    if not state.board.is_adjacent(unit.cell, dest_cell):
+        return _fail("只能移动到相邻的格")
+    occupant = state.unit_at(dest_cell)
+    if occupant is not None:
+        return _fail(f"目标格已被 {occupant.name or occupant.id} 占据")
+    cost = move_cost(unit, book)
+    if unit.ap < cost:
+        return _fail(f"行动力不足：移动需要 {cost}，现有 {int(unit.ap)}")
+
+    origin = unit.cell
+    unit.add_ap(-cost)
+    unit.cell = dest_cell
+    state.journal.add(
+        round_no=state.round_no,
+        kind=KIND_ACTION,
+        actor=unit.id,
+        action="move",
+        target=dest_cell,
+        before=origin,
+        after=dest_cell,
+        note=f"消耗 {cost} 行动力，剩余 {int(unit.ap)}",
+    )
+    state.validate()
+    return _OK
+
+
+def use_skill(
+    state: GameState,
+    caster_id: str,
+    skill: Skill,
+    target_cell: str,
+    *,
+    rng: random.Random | None = None,
+    book: TagBook | None = None,
+) -> ActionResult:
+    """对 `target_cell` 施放技能。失败时状态完全不变。
+
+    `book` 是标签定义表。给了它，目标身上的标签才能修正技能参数；
+    不给就是"纯净模式"，只有技能本身的数值生效。
+    """
+    check = check_target(state, caster_id, skill, target_cell, book=book)
+    if not check:
+        return _fail(check.reason)
+
+    caster = state.unit(caster_id)
+    target_unit = state.unit_at(target_cell)
+
+    cost = skill_cost(caster, skill, book)
+    caster.add_ap(-cost)
+    state.journal.add(
+        round_no=state.round_no,
+        kind=KIND_ACTION,
+        actor=caster_id,
+        action="use_skill",
+        target=target_cell,
+        note=(
+            f"{skill.name or skill.id}，消耗 {cost} 行动力，"
+            f"剩余 {int(caster.ap)}"
+        ),
+        skill=skill.id,
+        ap_cost=cost,
+        target_unit=target_unit.id if target_unit is not None else "",
+    )
+
+    ctx = EffectContext(
+        state=state,
+        target_cell=target_cell,
+        caster=caster,
+        target_unit=target_unit,
+        skill=skill,
+        rng=rng if rng is not None else random.Random(),
+        book=book,
+    )
+    execute_effects(ctx, skill.effects)
+    state.validate()
+    return _OK

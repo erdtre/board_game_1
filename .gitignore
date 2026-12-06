@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+
+# 旧的手工备份机制，从现在起由 git 接管（文件仍留在磁盘上）
+data/backups/
+
+# 系统垃圾
+Thumbs.db
+.DS_Store
+*.log

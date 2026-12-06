@@ -1,0 +1,13 @@
+{
+  "id": "mind_crush",
+  "name": "心魔碾压",
+  "tag_ids": ["mind", "mind_shatter"],
+  "ap_cost": 2,
+  "target_kinds": ["other"],
+  "range": 2,
+  "effects": [
+    { "op": "damage_add", "type": "mind", "amount": 12 },
+    { "op": "death_check", "rule": "mind_shatter" }
+  ],
+  "desc": "只看心灵伤害来决定要不要碾碎对方的心智。"
+}

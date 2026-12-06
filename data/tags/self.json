@@ -1,0 +1,7 @@
+{
+  "id": "self",
+  "label": "自身",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

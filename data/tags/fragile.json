@@ -1,0 +1,16 @@
+{
+  "id": "fragile",
+  "label": "易碎结构",
+  "scope": "cell",
+  "stackable": false,
+  "duration_default": null,
+  "reactions": [
+    {
+      "when": { "damage_type": "physical" },
+      "effects": [
+        { "op": "cell_tag_remove", "selector": "target_cell", "tag": "fragile" },
+        { "op": "cell_tag_add", "selector": "target_cell", "tag": "rubble", "duration": 2 }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "lightning_bolt",
+  "name": "雷击",
+  "tag_ids": ["lightning", "ranged"],
+  "ap_cost": 2,
+  "target_kinds": ["other"],
+  "range": 2,
+  "effects": [
+    { "op": "damage_add", "type": "lightning", "amount": 15 }
+  ],
+  "desc": "落雷。潮湿的目标会吃双倍的痛。"
+}

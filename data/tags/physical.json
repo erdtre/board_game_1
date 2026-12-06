@@ -1,0 +1,7 @@
+{
+  "id": "physical",
+  "label": "物理",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {}
+}

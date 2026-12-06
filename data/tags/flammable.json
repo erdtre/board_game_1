@@ -1,0 +1,26 @@
+{
+  "id": "flammable",
+  "label": "易燃物",
+  "scope": "cell",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {},
+  "reactions": [
+    {
+      "when": { "damage_type": "fire" },
+      "effects": [
+        {
+          "op": "cell_tag_remove",
+          "selector": "target_cell",
+          "tag": "flammable"
+        },
+        {
+          "op": "cell_tag_add",
+          "selector": "target_cell",
+          "tag": "burning_ground",
+          "duration": 2
+        }
+      ]
+    }
+  ]
+}

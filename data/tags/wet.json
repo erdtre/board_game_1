@@ -1,0 +1,24 @@
+{
+  "id": "wet",
+  "label": "潮湿",
+  "stackable": false,
+  "duration_default": 2,
+  "hooks": {
+    "on_incoming_skill": [
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 1.5,
+        "when": { "damage_type": "lightning" }
+      }
+    ]
+  },
+  "reactions": [
+    {
+      "when": { "damage_type": "fire" },
+      "effects": [
+        { "op": "tag_remove", "tag": "wet" }
+      ]
+    }
+  ]
+}

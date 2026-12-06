@@ -1,0 +1,16 @@
+{
+  "id": "flame_field",
+  "label": "火海",
+  "stackable": false,
+  "duration_default": 2,
+  "hooks": {
+    "turn_start": [
+      {
+        "op": "damage_add",
+        "type": "fire",
+        "amount": 5
+      }
+    ]
+  },
+  "scope": "cell"
+}

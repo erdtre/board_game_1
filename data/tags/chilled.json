@@ -1,0 +1,25 @@
+{
+  "id": "chilled",
+  "label": "寒冷",
+  "stackable": false,
+  "duration_default": 2,
+  "action_cost_add": 1,
+  "hooks": {
+    "on_incoming_skill": [
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 1.5,
+        "when": { "damage_type": "frost" }
+      }
+    ]
+  },
+  "reactions": [
+    {
+      "when": { "damage_type": "fire" },
+      "effects": [
+        { "op": "tag_remove", "tag": "chilled" }
+      ]
+    }
+  ]
+}

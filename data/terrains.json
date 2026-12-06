@@ -1,0 +1,64 @@
+{
+  "terrains": [
+    {
+      "id": "grass",
+      "label": "草地",
+      "tags": ["flammable"],
+      "weight": 4
+    },
+    {
+      "id": "river",
+      "label": "河流",
+      "tags": ["torrent"],
+      "weight": 3
+    },
+    {
+      "id": "swamp",
+      "label": "沼泽",
+      "tags": ["mud"],
+      "weight": 1
+    },
+    {
+      "id": "hill",
+      "label": "山地",
+      "tags": ["rough"],
+      "weight": 3
+    },
+    {
+      "id": "forest",
+      "label": "林地",
+      "tags": [],
+      "weight": 3
+    },
+    {
+      "id": "stone",
+      "label": "石地",
+      "tags": [],
+      "weight": 2
+    },
+    {
+      "id": "snow",
+      "label": "雪原",
+      "tags": ["snowdrift"],
+      "weight": 2
+    },
+    {
+      "id": "sand",
+      "label": "沙漠",
+      "tags": ["sinking"],
+      "weight": 2
+    },
+    {
+      "id": "lava",
+      "label": "熔岩",
+      "tags": ["lava_flow"],
+      "weight": 0
+    },
+    {
+      "id": "ruins",
+      "label": "废墟",
+      "tags": ["rubble"],
+      "weight": 2
+    }
+  ]
+}
