@@ -305,6 +305,8 @@ class UnitTemplate:
     image: str = ""
     initiative: float = 0.0
     resist: float = 0.0
+    # 位移抗性（0–100）：被推/拉时缩短距离，100 = 纹丝不动（地块用）
+    displace_resist: float = 0.0
     ap_max: float = 3.0
     damage: dict[str, float] = field(default_factory=dict)
     tag_ids: list[str] = field(default_factory=list)
@@ -323,6 +325,7 @@ class UnitTemplate:
             "image": self.image,
             "initiative": _num(self.initiative),
             "resist": _num(self.resist),
+            "displace_resist": _num(self.displace_resist),
             "ap_max": _num(self.ap_max),
             "damage": {k: _num(v) for k, v in self.damage.items()},
             "tag_ids": list(self.tag_ids),
@@ -342,6 +345,7 @@ class UnitTemplate:
             image=data.get("image", ""),
             initiative=float(data.get("initiative", 0)),
             resist=float(data.get("resist", 0)),
+            displace_resist=float(data.get("displace_resist", 0)),
             ap_max=float(data.get("ap_max", 3)),
             damage={k: float(v) for k, v in data.get("damage", {}).items()},
             tag_ids=list(data.get("tag_ids", [])),
@@ -380,6 +384,8 @@ class Unit:
     ap: float = 0.0
     ap_max: Stat = field(default_factory=lambda: Stat(3.0, minimum=0.0))
     resist: Stat = field(default_factory=lambda: Stat(0.0, minimum=0.0))
+    # 位移抗性（0–100）：被推/拉时缩短距离，100 = 纹丝不动
+    displace_resist: Stat = field(default_factory=lambda: Stat(0.0, minimum=0.0))
     initiative: Stat = field(default_factory=Stat)
     damage: dict[str, Stat] = field(default_factory=dict)
     tags: dict[str, TagRef] = field(default_factory=dict)
@@ -423,6 +429,7 @@ class Unit:
             ap_max=Stat(template.ap_max, minimum=0.0),
             # 抗性不设上限：指数公式（2^(−R/50)）自己会收敛，不需要 100 的封顶
             resist=Stat(template.resist, minimum=0.0),
+            displace_resist=Stat(template.displace_resist, minimum=0.0),
             initiative=Stat(template.initiative),
             skill_ids=list(template.skill_ids),
         )
@@ -527,6 +534,7 @@ class Unit:
             "ap": _num(self.ap),
             "ap_max": self.ap_max.to_dict(),
             "resist": self.resist.to_dict(),
+            "displace_resist": self.displace_resist.to_dict(),
             "initiative": self.initiative.to_dict(),
             "damage": {k: s.to_dict() for k, s in self.damage.items()},
             "tags": [t.to_dict() for t in self.tags.values()],
@@ -553,6 +561,11 @@ class Unit:
             ap=float(data.get("ap", 0)),
             ap_max=Stat.from_dict(data["ap_max"]) if "ap_max" in data else Stat(3.0, minimum=0.0),
             resist=Stat.from_dict(data["resist"]) if "resist" in data else Stat(0.0, minimum=0.0),
+            displace_resist=(
+                Stat.from_dict(data["displace_resist"])
+                if "displace_resist" in data
+                else Stat(0.0, minimum=0.0)
+            ),
             initiative=Stat.from_dict(data["initiative"]) if "initiative" in data else Stat(),
             damage={k: Stat.from_dict(v) for k, v in data.get("damage", {}).items()},
             tags={t["id"]: TagRef.from_dict(t) for t in data.get("tags", [])},

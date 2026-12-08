@@ -40,6 +40,7 @@ __all__ = [
     "move_cost",
     "skill_cost",
     "move_to",
+    "displace_to",
 ]
 
 # 两个单位中心的最小间距（米）：再近就算重叠。
@@ -212,6 +213,94 @@ def use_skill(
     execute_effects(ctx, skill.effects)
     state.validate()
     return _OK
+
+
+def displace_to(
+    state: GameState,
+    unit_id: str,
+    x: float,
+    y: float,
+    *,
+    book: TagBook | None = None,
+) -> ActionResult:
+    """**被迫移动**：把单位挪到 (x, y) 附近。
+
+    和 `move_to` 的三处区别（都是有意的）：
+    1. **不扣行动力**——被打飞不该由被推的人付代价；
+    2. **夹在棋盘内**——推出场外没有意义（`board.bounds()`）；
+    3. **滑动避让**——目标点被别人挡住时，沿来路往回缩，能推多远推多远；
+       缩回原点就是"推不动"，显式失败。
+
+    位置变了照样走 `_enter_auras`：把人推进熔岩/泥沼会立刻上标签。
+    """
+    try:
+        unit = state.unit(unit_id)
+    except KeyError:
+        return _fail(f"角色 {unit_id!r} 不存在")
+    if not unit.standing:
+        return _fail(f"{unit.name or unit.id} 已失去战斗能力，无法被移动")
+    here = unit_xy(state.board, unit)
+    if here is None:
+        return _fail(f"{unit.name or unit.id} 不在棋盘上")
+
+    min_x, min_y, max_x, max_y = state.board.bounds()
+    target = (
+        min(max(float(x), min_x / PIXELS_PER_METER), max_x / PIXELS_PER_METER),
+        min(max(float(y), min_y / PIXELS_PER_METER), max_y / PIXELS_PER_METER),
+    )
+    if math.dist(here, target) < 1e-6:
+        return _fail("没有被推动")
+
+    point = _free_spot_on_the_way(state, unit, here, target)
+    if point is None:
+        return _fail("被挡住，推不动")
+
+    moved = math.dist(here, point)
+    unit.pos = point
+    nearest = min(
+        state.board.cells.values(),
+        key=lambda c: math.dist(
+            (c.center[0] / PIXELS_PER_METER, c.center[1] / PIXELS_PER_METER), point
+        ),
+    )
+    unit.cell = nearest.id
+    _enter_auras(state, unit, here, point, book)
+    state.journal.add(
+        round_no=state.round_no,
+        kind=KIND_ACTION,
+        actor=unit.id,
+        action="displace",
+        target=f"{point[0]:.1f},{point[1]:.1f}",
+        before=f"{here[0]:.1f},{here[1]:.1f}",
+        after=f"{point[0]:.1f},{point[1]:.1f}",
+        note=f"被移动 {moved:.2f} 米（目标 {(math.dist(here, target)):.2f} 米，被挡就少走）",
+    )
+    state.validate()
+    return _OK
+
+
+def _free_spot_on_the_way(state, unit: Unit, here, target):
+    """从 `target` 沿来路往回找第一个"不挤"的点；找不到就返回 None。"""
+    span = math.dist(here, target)
+    steps = max(1, int(span / 0.1))
+    for i in range(steps, -1, -1):
+        t = i / steps
+        point = (here[0] + (target[0] - here[0]) * t, here[1] + (target[1] - here[1]) * t)
+        if _spot_free(state, unit, point):
+            return point
+    return None
+
+
+def _spot_free(state, unit: Unit, point: tuple[float, float]) -> bool:
+    for other in state.units.values():
+        if other.id == unit.id or not other.standing:
+            continue
+        if getattr(other, "kind", "combatant") != "combatant":
+            continue      # 地块不挡路，也不挡位移
+        other_xy = unit_xy(state.board, other)
+        if other_xy is not None and math.dist(other_xy, point) < MIN_UNIT_GAP:
+            return False
+    return True
 
 
 def move_to(

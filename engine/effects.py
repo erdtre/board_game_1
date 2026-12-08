@@ -18,11 +18,12 @@
 
 from __future__ import annotations
 
+import math
 import random
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from .geometry import cell_xy
+from .geometry import cell_xy, unit_xy
 from .journal import KIND_CHECK, KIND_EFFECT, KIND_SYSTEM
 from .modifiers import apply_modifiers, collect_modifiers, condition_matches
 from .skill import Skill
@@ -68,6 +69,9 @@ class EffectContext:
     # 单位模板表（`{模板id: UnitTemplate}`）。只有 `summon` 用得上；
     # 不给的话召唤类技能会显式报错，而不是悄悄什么都不做。
     templates: dict[str, UnitTemplate] | None = None
+    # 这次效果的"原点"（米）：范围技能是落点中心，单体技能是施法者位置。
+    # 推/拉要沿着"原点 → 目标"的方向，所以必须能传下来。
+    origin_xy: tuple[float, float] | None = None
     # 距离衰减后的威力系数（1.0 = 不衰减）。由 actions.use_skill 算好传进来，
     # op 自己不用关心距离，只按这个系数缩放。
     power_scale: float = 1.0
@@ -704,8 +708,97 @@ def _area(ctx: EffectContext, params: dict[str, Any]) -> None:
             book=ctx.book,
             templates=ctx.templates,
             power_scale=ctx.power_scale,
+            origin_xy=center,
         )
         execute_effects(child, nested)
+
+
+@register_op("displace")
+def _displace(ctx: EffectContext, params: dict[str, Any]) -> None:
+    """推 / 拉：把目标沿"原点 → 目标"的方向挪 `distance` 米。
+
+    - `mode`：`push`（远离原点）或 `pull`（靠近原点），默认 `push`
+    - `distance`：基础距离（米），会被目标的 **位移抗性** 缩短：
+      `实际 = 距离 × (1 − 抗性/100)`，100 抗性 = 纹丝不动（地块就是这个）
+    - 原点：范围技能是落点中心（`ctx.origin_xy`），单体技能是施法者位置
+
+    位移本身**不扣行动力**，且会触发光环进入（推进火里就着火）。
+    """
+    from . import actions as actions_mod   # 局部导入：actions 依赖 effects，不能顶层互引
+
+    unit = _require_unit(ctx, "displace")
+    if unit is None:
+        return
+    mode = str(params.get("mode", "push"))
+    if mode not in ("push", "pull"):
+        raise EffectError(f"displace 的 mode 只能是 push/pull，收到 {mode!r}")
+    distance = float(_require_param(params, "distance", "displace"))
+    if distance <= 0:
+        raise EffectError(f"displace 的 distance 必须大于 0，收到 {distance}")
+
+    resist = float(getattr(unit, "displace_resist", 0.0).value)
+    resist = max(0.0, min(100.0, resist))
+    effective = distance * (1.0 - resist / 100.0)
+    if effective <= 1e-6:
+        ctx.log(
+            kind=KIND_SYSTEM,
+            actor=ctx.caster_name,
+            action=ctx.skill_name,
+            target=unit.id,
+            op="displace",
+            note=f"{unit.name or unit.id} 位移抗性 {resist:.0f}%，纹丝不动",
+        )
+        return
+
+    here = unit_xy(ctx.state.board, unit)
+    if here is None:
+        ctx.log(
+            kind=KIND_SYSTEM,
+            actor=ctx.caster_name,
+            action=ctx.skill_name,
+            target=unit.id,
+            op="displace",
+            note="目标不在棋盘上，位移落空",
+        )
+        return
+
+    origin = ctx.origin_xy
+    if origin is None:
+        if ctx.caster is None:
+            raise EffectError("displace 没有原点：既不在范围效果里，也没有施法者")
+        origin = unit_xy(ctx.state.board, ctx.caster)
+        if origin is None:
+            raise EffectError("displace 的施法者不在棋盘上，算不出方向")
+
+    dx = here[0] - origin[0]
+    dy = here[1] - origin[1]
+    length = math.hypot(dx, dy)
+    if length < 1e-6:
+        ctx.log(
+            kind=KIND_SYSTEM,
+            actor=ctx.caster_name,
+            action=ctx.skill_name,
+            target=unit.id,
+            op="displace",
+            note=f"{unit.name or unit.id} 正好在原点，没有方向可推",
+        )
+        return
+
+    sign = 1.0 if mode == "push" else -1.0
+    dest = (
+        here[0] + dx / length * effective * sign,
+        here[1] + dy / length * effective * sign,
+    )
+    result = actions_mod.displace_to(ctx.state, unit.id, dest[0], dest[1], book=ctx.book)
+    if not result:
+        ctx.log(
+            kind=KIND_SYSTEM,
+            actor=ctx.caster_name,
+            action=ctx.skill_name,
+            target=unit.id,
+            op="displace",
+            note=f"{unit.name or unit.id} 没被移动：{result.reason}",
+        )
 
 
 @register_op("death_check")

@@ -1,4 +1,4 @@
-﻿# 交接文档（HANDOFF）
+# 交接文档（HANDOFF）
 
 > 这是**这个项目**的交接。通用协作协议在 `E:\Games\AGENTS.md`（跨项目），项目骨架在 `E:\Games\` 根目录。
 > 每次工作结束更新这里：做完什么 / 为什么 / 卡在哪 / 下次从哪开始。
@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**251 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**261 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -197,6 +197,17 @@ python -B tools/check_content.py                    # 数据体检
 | `engine/ai.py` | `_score` → `伤害 × 斩杀率`；新增 `KILL_CHANCE` / `DANGER_CHANCE` 两个占位阈值和 `self_care_skill()`；`take_turn` 改成四级优先链（收人头 → 自保 → 输出 → 靠近）；抽了 `_cast()` 统一"施法+日志+失败即停" |
 | `tests/test_ai.py` | +5 条：优先补刀、危险时治疗、安全时不治疗、危险时上盾、已有护甲不重复上盾 |
 
+### 推 / 拉（2026-12-08）
+
+| 文件 | 改动 |
+|---|---|
+| `engine/unit.py` | 新数值 `displace_resist`（0–100，模板+实例+存档）：**缩放位移距离**，100 = 纹丝不动 |
+| `engine/actions.py` | 新 `displace_to()`：被迫移动，**不扣行动力**、夹在棋盘包围盒内、被挡时按 0.1 米滑动避让、照常触发进入光环 |
+| `engine/board.py` | `bounds()`：棋盘包围盒，用来防止把人推出场外 |
+| `engine/effects.py` | 新 op `displace`（`mode: push/pull`、`distance`）；`EffectContext.origin_xy`（范围里是落点中心，单体是施法者） |
+| `data/units/*_field.json` | 三个地块 `displace_resist: 100` |
+| `tests/test_displace.py`（新，10 条） | 推离距离、抗性缩放、100% 不动、不扣 AP、被挡滑动、夹在棋盘内、范围牵引、保持 0.7 米、地块不动、推进光环上标签 |
+
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
 
@@ -238,6 +249,7 @@ python -B tools/check_content.py                    # 数据体检
 | 标签到期 | `on_expire`：**角色标签和地块标签都接上了**（按 1 次结算、不乘层数） | `hooks.run_expire()` / `hooks.run_cell_expire()`；角色走 `turn.end_turn`，地块走 `turn.end_round` |
 | 存档 | 整局快照（棋盘也写进去，自包含） | `GameState.save()` / `GameState.load()`；界面只负责调它和报错 |
 | 运行时增删单位 | 召唤 / 离场 | `summon.spawn()` / `summon.despawn()`；召唤物**插到召唤者后面**行动，地块召唤物不插队；`despawn` 会同时清 `turn_order` 并修正 `turn_index` |
+| 被迫移动（推/拉） | `actions.displace_to()` | 不扣 AP、滑动避让、夹在棋盘内；`displace` op 负责算方向和抗性缩放 |
 
 **单位换算**：`1 米 = 100 像素`（`geometry.PIXELS_PER_METER`）。地图坐标是像素，规则一律用米。
 
@@ -430,7 +442,7 @@ python -B tools/check_content.py                    # 数据体检
 | 3 | 回合跳过（定身） | ✅ **已定，不做**（OQ-21） | 只用 `ap_add` 把行动力扣到 0：被定身者回合开始的灼烧照常结算。**"整回合跳过"明确不做** |
 | 4 | "减总伤" op | ✅ **已完成（2026-12-08）** | 新 op `damage_remove`：不写 `type` 就从积累最多的类型开始扣；载体：「治疗术」减 8 点总伤 |
 | 5 | 范围效果（AoE） | **构思** | ⚠️ **没有格子了**，"目标格+相邻格"的说法作废（GAP-05）。要重新定义"落点 + 半径 R 米内的单位"，实现上可复用 `zones.units_within`，缺的是**单位选择器**和"落点"这个输入 |
-| 6 | `knockback`（推击） | **构思** | 连续坐标下 = 沿施法方向把目标推后 N 米；用 `move_to` 校验（含 0.7 米最小间距），推不动要**明确失败**，不能穿模 |
+| 6 | `knockback`（推击） | ✅ **已完成（2026-12-08）** | 统一成 op `displace`：`mode=push/pull` + `distance`；单体与范围共用（范围里放 displace 就是"全体牵引"）；`displace_resist`（0–100）缩放距离，100 = 纹丝不动（地块） |
 | 7 | `summon`（召唤） | ✅ **已完成（2026-12-08）** | `engine/summon.py` 的 `spawn/despawn` + op `summon`/`despawn`；召唤物**本轮不插队**，下一轮 `begin_round` 才排进去。载体技能「亡者复生」`raise_dead`（还没挂到任何单位上） |
 | 8 | 图形界面 7 条 | **先不管** | 清单见 §6.1 |
 

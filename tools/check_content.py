@@ -1,4 +1,4 @@
-﻿"""数据体检：把 `data/` 下所有 JSON 的字符串引用对一遍。
+"""数据体检：把 `data/` 下所有 JSON 的字符串引用对一遍。
 
 为什么要这个脚本
 ----------------
@@ -705,6 +705,12 @@ def check_units(
                 rep.err("E-REF", where, f"图片文件不存在：{tpl.image!r}")
         if not 0 <= tpl.resist <= 100:
             rep.warn("W-RANGE", where, f"死亡抗性 {tpl.resist} 不在 0–100，引擎会截断")
+        if not 0 <= tpl.displace_resist <= 100:
+            rep.warn(
+                "W-RANGE",
+                where,
+                f"位移抗性 {tpl.displace_resist} 不在 0–100，引擎会截断",
+            )
 
         # 光环与死亡效果：和技能效果是同一套 op，必须过同一套校验。
         # 漏了这段的话，"光环里写错一个 op 名"要到玩家走到那块地上才炸。

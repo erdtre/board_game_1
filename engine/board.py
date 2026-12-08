@@ -120,6 +120,21 @@ class Board:
 
     # ---------- 基础访问 ----------
 
+    def bounds(self) -> tuple[float, float, float, float]:
+        """棋盘包围盒（像素）：`(min_x, min_y, max_x, max_y)`。
+
+        给"被迫移动"用——把单位推到场外没有意义，夹到盒子里就好。
+        """
+        xs: list[float] = []
+        ys: list[float] = []
+        for cell in self.cells.values():
+            for x, y in cell.polygon:
+                xs.append(float(x))
+                ys.append(float(y))
+        if not xs:
+            return (0.0, 0.0, 0.0, 0.0)
+        return (min(xs), min(ys), max(xs), max(ys))
+
     def __len__(self) -> int:
         return len(self.cells)
 
