@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**215 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**218 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -145,6 +145,17 @@ python -B tools/check_content.py                    # 数据体检
 | `play.py` / `view.py` | 自动回合循环里加"地块结算"分支（它没有选择，自动过） |
 | `tests/test_zone_turn.py`（新，9 条） | 进顺序、同片相邻、平手先战斗员、不掷骰、整片一槽、范围结算、轮初不结算 |
 
+最后按你 2026-12-08 的说法把**光环抬成所有单位的能力**（"地块单位 = 一个带光环的角色单位"）：
+
+| 文件 | 改动 |
+|---|---|
+| `engine/unit.py` | 新 `Aura(radius, effects, label)`；`UnitTemplate.auras` / `Unit.auras` 取代 `zone_radius`+`zone_effects`（旧写法仍能读，自动合成一条光环）；`parse_auras()` |
+| `engine/zones.py` | `take_turn` → `pulse_auras`：**任何单位**的光环都能脉冲；同 patch 一起；不作用于拥有者自己 |
+| `engine/turn.py` | `begin_turn` 里脉冲（幂等：`turn_started_for` 挡住重复） |
+| `play.py` / `view.py` | 地块回合只打印"光环结算"并结束；光环效果走日志 |
+| `data/units/*_field.json` | 三个地块模板改用 `auras` |
+| `tests/test_zone_turn.py` | +3 条**战斗员光环**测试（同一机制） |
+
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
 
@@ -194,11 +205,12 @@ python -B tools/check_content.py                    # 数据体检
 - 「攀爬中」→ 每米 3 点 → 5 行动力只能走 1.67 米
 - 没有寻路、没有碰撞体；只有"目标点离别人不能少于 0.7 米"（`MIN_UNIT_GAP`）
 
-**区域**（`kind="zone"` 的单位）：
-- `zone_radius` + `zone_effects`，**有自己的一回合**（2026-12-08 改：以前是每轮开场统一结算）
-- **只施加标签，不直接造成伤害**；伤害由标签的 `turn_start` 自己结算
-- **同 `patch` 的一片地共用一个行动槽**：轮到其中任何一个，整片一起结算，`end_turn` 跳过其余成员
-- 不占位、不能被攻击、不挡路（仍然按 `kind` 过滤）；不参与胜负
+**光环**（`unit.auras`，所有单位都能有；地块的"地块效果"就是它的光环）：
+- 每条光环 = `radius` + `effects` + `label`；拥有者**回合开始时**脉冲一次（`turn.begin_turn` → `zones.pulse_auras`）
+- 光环**不作用于拥有者自己**
+- **地块不是特殊机制**：`kind="zone"` 只表示物理语义（不占位、不能被当目标、不挡路）；地块单位也会进行动顺序，也有自己的回合
+- **同 `patch` 的一片地共用一个行动槽**：轮到其中任何一个，整片光环一起脉冲，`end_turn` 跳过其余成员
+- 地块**只施加标签，不直接造成伤害**；伤害由标签的 `turn_start` 自己结算
 
 **修正链**（`effects.execute_effects`）：
 ```
@@ -392,6 +404,18 @@ python -B tools/check_content.py                    # 数据体检
 **然后summon 做完、并且区域改成"占行动顺序 + 同 patch 共用一个槽"**（见 §2）：
 合并的技术前置已经齐了，但**还没做**——它要动 `state.cell_tags`、`cell_tag_add/remove`、
 `cell_has` 条件、地图 schema、存档格式和一批反应链测试，单独一轮做。
+
+**2026-12-08 又进一步**：光环已经抬成"所有单位的能力"（`Unit.auras`），所以合并的目标形态明确了——
+**每个格标签 = 一个带光环的地块单位**：
+
+| 格标签 | 变成 |
+|---|---|
+| 有状态的 10 个（燃烧地表 / 火海 / 泥泞 / 流沙 / 积雪 / 激流 / 崎岖 / 瓦砾 / 熔岩…） | 地块单位，`auras = [{radius: 格内切半径, effects: 原 turn_start 效果}]` |
+| 纯标记 4 个（易燃物 / 油污 / 易爆 / 易碎） | 地块单位，**没有光环**，但身上带同名标签，供反应链识别 |
+
+后果：地形伤害从"角色回合开始"移到"地块自己的回合"（这是"地块是单位"的必然结果）。
+反应链的 `cell_tag_add/remove` 换成 `summon/despawn`；`cell_has` 条件改成"该格有没有带这个标签的地块单位"；
+然后删 `state.cell_tags` / `tick_cell_tags` / `hooks.run_cell_*` / 两个 `cell_tag_*` op。
 
 ---
 

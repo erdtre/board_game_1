@@ -246,6 +246,52 @@ def merge_tag(existing: TagRef, new: TagRef) -> TagRef:
 
 
 # --------------------------------------------------------------------------- #
+# 光环
+# --------------------------------------------------------------------------- #
+
+
+@dataclass(slots=True)
+class Aura:
+    """光环：拥有者**回合开始时**，对半径 `radius` 内的单位执行 `effects`。
+
+    为什么把它做成所有单位都能有的能力
+    --------------------------------
+    地块单位不再是一套特殊机制，而就是"一个带光环的单位"：
+    角色的"光环技能"和地块的"地块效果"走同一条路（`zones.pulse_auras`）。
+    地块和角色的区别只剩下 `kind`（占不占位、能不能被打、挡不挡路）。
+    """
+
+    radius: float = 0.0
+    effects: list[dict[str, Any]] = field(default_factory=list)
+    label: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "radius": _num(self.radius),
+            "effects": [dict(e) for e in self.effects],
+            "label": self.label,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "Aura":
+        return cls(
+            radius=float(data.get("radius", 0)),
+            effects=[dict(e) for e in data.get("effects", [])],
+            label=str(data.get("label", "")),
+        )
+
+
+def parse_auras(data: dict[str, Any]) -> list[Aura]:
+    """读 `auras`；同时兼容旧写法 `zone_radius` + `zone_effects`（合成一条光环）。"""
+    if "auras" in data:
+        return [Aura.from_dict(a) for a in data.get("auras") or []]
+    legacy_effects = list(data.get("zone_effects") or [])
+    if not legacy_effects:
+        return []
+    return [Aura(radius=float(data.get("zone_radius", 0)), effects=legacy_effects)]
+
+
+# --------------------------------------------------------------------------- #
 # 模板
 # --------------------------------------------------------------------------- #
 
@@ -263,10 +309,10 @@ class UnitTemplate:
     damage: dict[str, float] = field(default_factory=dict)
     tag_ids: list[str] = field(default_factory=list)
     skill_ids: list[str] = field(default_factory=list)
-    # "combatant"（战斗员）或 "zone"（区域：不进行动顺序、不占位、不能被攻击）
+    # "combatant"（战斗员）或 "zone"（地块：不占位、不能被攻击、不挡路）。
+    # 行动逻辑两者一样——地块也是"有回合、带光环的单位"，只是没有可做的选择。
     kind: str = "combatant"
-    zone_radius: float = 0.0
-    zone_effects: list[dict[str, Any]] = field(default_factory=list)
+    auras: list[Aura] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -280,8 +326,7 @@ class UnitTemplate:
             "tag_ids": list(self.tag_ids),
             "skill_ids": list(self.skill_ids),
             "kind": self.kind,
-            "zone_radius": _num(self.zone_radius),
-            "zone_effects": [dict(e) for e in self.zone_effects],
+            "auras": [a.to_dict() for a in self.auras],
         }
 
     @classmethod
@@ -299,8 +344,7 @@ class UnitTemplate:
             tag_ids=list(data.get("tag_ids", [])),
             skill_ids=list(data.get("skill_ids", [])),
             kind=str(data.get("kind", "combatant")),
-            zone_radius=float(data.get("zone_radius", 0)),
-            zone_effects=list(data.get("zone_effects", [])),
+            auras=parse_auras(data),
         )
 
     @classmethod
@@ -336,12 +380,13 @@ class Unit:
     damage: dict[str, Stat] = field(default_factory=dict)
     tags: dict[str, TagRef] = field(default_factory=dict)
     skill_ids: list[str] = field(default_factory=list)
-    # 区域：不占位、不能被选中，轮到它时对范围内的人施加效果
+    # "combatant"（战斗员）或 "zone"（地块）：只决定物理语义——
+    # 占不占位、能不能被当目标、挡不挡路。行动/光环逻辑两者完全一样。
     kind: str = "combatant"
-    zone_radius: float = 0.0
-    zone_effects: list[dict[str, Any]] = field(default_factory=list)
-    # 区域分组：同一片地（比如"一大块岩浆"由多个小地块单位拼成）共用一个 patch id。
-    # 它们共用一个行动顺序槽——轮到其中任何一个，整片一起结算（见 zones.take_turn）。
+    # 光环：拥有者回合开始时对半径内生效。地块的"地块效果"就是它的光环。
+    auras: list[Aura] = field(default_factory=list)
+    # 同片分组：多个小地块单位拼成一片大地块时共用一个 patch id，
+    # 也就共用一个行动槽——轮到其中任何一个，整片一起结算（见 zones.pulse_auras）。
     # 空字符串 = 独立单位（战斗员永远为空）。
     patch: str = ""
 
@@ -366,8 +411,8 @@ class Unit:
             cell=cell,
             image=template.image,
             kind=template.kind,
-            zone_radius=template.zone_radius,
-            zone_effects=[dict(e) for e in template.zone_effects],
+            auras=[Aura(radius=a.radius, effects=[dict(e) for e in a.effects], label=a.label)
+                   for a in template.auras],
             ap_max=Stat(template.ap_max, minimum=0.0),
             # 抗性不设上限：指数公式（2^(−R/50)）自己会收敛，不需要 100 的封顶
             resist=Stat(template.resist, minimum=0.0),
@@ -480,8 +525,7 @@ class Unit:
             "tags": [t.to_dict() for t in self.tags.values()],
             "skill_ids": list(self.skill_ids),
             "kind": self.kind,
-            "zone_radius": _num(self.zone_radius),
-            "zone_effects": [dict(e) for e in self.zone_effects],
+            "auras": [a.to_dict() for a in self.auras],
             "patch": self.patch,
         }
 
@@ -506,8 +550,7 @@ class Unit:
             tags={t["id"]: TagRef.from_dict(t) for t in data.get("tags", [])},
             skill_ids=list(data.get("skill_ids", [])),
             kind=str(data.get("kind", "combatant")),
-            zone_radius=float(data.get("zone_radius", 0)),
-            zone_effects=list(data.get("zone_effects", [])),
+            auras=parse_auras(data),
             patch=str(data.get("patch", "")),
         )
         unit.clamp_ap()

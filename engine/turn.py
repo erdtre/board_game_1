@@ -30,6 +30,7 @@ from __future__ import annotations
 import random
 
 from .hooks import run_cell_expire, run_expire, run_turn_end, run_turn_start
+from .zones import pulse_auras
 from .journal import KIND_TURN
 from .state import GameState, StateError
 from .tags import TagBook
@@ -245,6 +246,10 @@ def begin_turn(
                 state.turn_index += 1
             state.turn_started_for = None
             return current_unit(state)
+
+    # 光环：轮到我，就让我周围感受一下我。
+    # 地块单位的"技能"就是它的光环，所以这条对战斗员和地块是同一条路。
+    pulse_auras(state, unit, book)
     return unit
 
 

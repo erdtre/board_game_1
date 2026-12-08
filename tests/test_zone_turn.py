@@ -20,7 +20,7 @@ if str(ROOT) not in sys.path:
 from engine import turn, zones  # noqa: E402
 from engine.board import load_board  # noqa: E402
 from engine.state import GameState  # noqa: E402
-from engine.unit import Stat, Unit, load_template  # noqa: E402
+from engine.unit import Aura, Stat, Unit, load_template  # noqa: E402
 
 MAP_FILE = ROOT / "data" / "maps" / "test_map.json"
 TPL_FILE = ROOT / "data" / "units" / "skeleton.json"
@@ -35,8 +35,7 @@ def make_zone(uid: str, cell: str, *, patch: str, initiative: float,
         side="neutral",
         cell=cell,
         initiative=Stat(initiative),
-        zone_radius=radius,
-        zone_effects=list(effects or []),
+        auras=[Aura(radius=radius, effects=list(effects or []), label=uid)],
         patch=patch,
     )
 
@@ -112,7 +111,7 @@ class TestPatchSlot(ZoneTurnCase):
         self.add_zone("t2", "c", patch="lava", initiative=5, radius=0.5, effects=effects)
         self.state.move_unit("u1", "b")   # 站到 t1 上
 
-        lines = zones.take_turn(self.state, self.state.unit("t1"))
+        lines = zones.pulse_auras(self.state, self.state.unit("t1"))
 
         self.assertTrue(lines, "整片结算应该有结果")
         self.assertAlmostEqual(self.u1.damage_of("fire"), 2.0, places=3)
@@ -121,7 +120,7 @@ class TestPatchSlot(ZoneTurnCase):
         effects = [{"op": "damage_add", "type": "fire", "amount": 5}]
         self.add_zone("t1", "e", patch="lava", initiative=5, radius=0.3, effects=effects)
 
-        zones.take_turn(self.state, self.state.unit("t1"))
+        zones.pulse_auras(self.state, self.state.unit("t1"))
 
         self.assertAlmostEqual(self.u1.damage_of("fire"), 0.0, places=3)
 
@@ -146,3 +145,41 @@ class TestVictoryIgnoresZones(ZoneTurnCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestCombatantAura(ZoneTurnCase):
+    """统一的关键：光环不是地块专属，战斗员也走同一条路。"""
+
+    def give_aura(self, unit: Unit, *, radius: float, effects) -> None:
+        unit.auras.append(Aura(radius=radius, effects=list(effects), label="光环测试"))
+
+    def test_01_combatant_aura_pulses_on_its_turn(self) -> None:
+        enemy = Unit.from_template(self.tpl, "e1", side="blue", cell="b")
+        enemy.initiative = Stat(5)
+        self.state.place(enemy, "b")
+        self.give_aura(
+            self.u1, radius=3.0,
+            effects=[{"op": "damage_add", "type": "fire", "amount": 3}],
+        )
+
+        turn.begin_round(self.state)
+        self.assertEqual(turn.current_unit(self.state).id, "u1")   # 先攻 10
+        turn.begin_turn(self.state)
+
+        self.assertAlmostEqual(enemy.damage_of("fire"), 3.0, places=3)
+
+    def test_02_aura_does_not_hit_owner(self) -> None:
+        self.give_aura(
+            self.u1, radius=5.0,
+            effects=[{"op": "damage_add", "type": "fire", "amount": 9}],
+        )
+
+        turn.begin_round(self.state)
+        turn.begin_turn(self.state)
+
+        self.assertAlmostEqual(self.u1.damage_of("fire"), 0.0, places=3)
+
+    def test_03_no_aura_means_nothing_happens(self) -> None:
+        turn.begin_round(self.state)
+        turn.begin_turn(self.state)
+
+        self.assertAlmostEqual(self.u1.total_damage(None), 0.0, places=3)

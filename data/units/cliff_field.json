@@ -3,12 +3,17 @@
   "name": "崖壁",
   "kind": "zone",
   "initiative": 5,
-  "zone_radius": 3.5,
-  "zone_effects": [
+  "auras": [
     {
-      "op": "tag_add",
-      "tag": "climbing",
-      "duration": 2
+      "radius": 3.5,
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "climbing",
+          "duration": 2
+        }
+      ],
+      "label": "崖壁"
     }
   ]
 }

@@ -3,12 +3,17 @@
   "name": "泥沼",
   "kind": "zone",
   "initiative": 6,
-  "zone_radius": 4.0,
-  "zone_effects": [
+  "auras": [
     {
-      "op": "tag_add",
-      "tag": "slowed",
-      "duration": 2
+      "radius": 4.0,
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "slowed",
+          "duration": 2
+        }
+      ],
+      "label": "泥沼"
     }
   ]
 }

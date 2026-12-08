@@ -3,12 +3,17 @@
   "name": "熔岩地带",
   "kind": "zone",
   "initiative": 8,
-  "zone_radius": 3.0,
-  "zone_effects": [
+  "auras": [
     {
-      "op": "tag_add",
-      "tag": "burning",
-      "duration": 2
+      "radius": 3.0,
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "burning",
+          "duration": 2
+        }
+      ],
+      "label": "熔岩地带"
     }
   ]
 }

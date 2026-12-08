@@ -286,9 +286,9 @@ class View:
             if unit is None:
                 return
             if zones.is_zone(unit):
-                lines = zones.take_turn(
-                    self.state, unit, self.book, rng=random.Random()
-                )
+                # 光环已在 begin_turn 里脉冲过；地块没有别的动作
+                self.say(f"{unit.name or unit.id} 的光环结算")
+                lines: list[str] = []
             elif ai.is_ai_controlled(unit):
                 lines = ai.take_turn(
                     self.state, unit, self.skills, self.book, rng=random.Random()
@@ -378,7 +378,9 @@ class View:
             if xy is None:
                 continue
             cx, cy = self.to_screen(xy)
-            radius = int(zone.zone_radius * SCALE)
+            # 画出最大的那条光环（多个光环时只画范围最大的，避免叠一堆圆）
+            radius_m = max((a.radius for a in getattr(zone, "auras", [])), default=0.0)
+            radius = int(radius_m * SCALE)
             if radius <= 0:
                 continue
             if "lava" in zone.id:

@@ -409,14 +409,11 @@ class Game:
             if unit is None:
                 return
             if zones.is_zone(unit):
+                # 光环已经在 begin_turn 里脉冲过了（它没有别的动作可做）
                 label = f"地块 {unit.name or unit.id}"
                 if unit.patch:
                     label += f"（整片 {unit.patch}）"
-                print(f"\n-- {label} 结算 --")
-                for line in zones.take_turn(
-                    self.state, unit, self.book, rng=random.Random()
-                ):
-                    print(f"   {line}")
+                print(f"\n-- {label} 的光环 --")
             elif ai.is_ai_controlled(unit):
                 print(f"\n-- AI：{unit.name or unit.id}（{unit.side}）行动 --")
                 for line in ai.take_turn(
