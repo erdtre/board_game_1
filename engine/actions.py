@@ -90,6 +90,13 @@ def _fail(reason: str) -> ActionResult:
     return ActionResult(False, reason)
 
 
+def _enter_auras(state, unit: Unit, before, after, book: TagBook | None) -> None:
+    """位置变了之后结算"进入光环"。局部导入避免 actions ↔ auras 顶层成环。"""
+    from .auras import on_moved
+
+    on_moved(state, unit, before=before, after=after, book=book)
+
+
 _OK = ActionResult(True)
 
 
@@ -125,8 +132,13 @@ def move(
         return _fail(f"行动力不足：移动需要 {cost}，现有 {int(unit.ap)}")
 
     origin = unit.cell
+    origin_xy = unit_xy(state.board, unit)
     unit.add_ap(-cost)
     unit.cell = dest_cell
+    # 位置也要跟着走：`unit_xy` 优先读 pos，只改 cell 会让"人没动"
+    center = state.board.cell(dest_cell).center
+    unit.pos = (center[0] / PIXELS_PER_METER, center[1] / PIXELS_PER_METER)
+    _enter_auras(state, unit, origin_xy, unit.pos, book)
     state.journal.add(
         round_no=state.round_no,
         kind=KIND_ACTION,
@@ -241,16 +253,18 @@ def move_to(
             f"行动力不足：{gap:.1f} 米 × {per_meter:g}/米 = {cost:.1f}，现有 {unit.ap:.1f}"
         )
 
-    for other in state.units.values():
-        if other.id == unit.id or not other.standing:
-            continue
-        if getattr(other, "kind", "combatant") != "combatant":
-            continue          # 区域不挡路
-        other_xy = unit_xy(state.board, other)
-        if other_xy is None:
-            continue
-        if math.dist(other_xy, target) < MIN_UNIT_GAP:
-            return _fail(f"离 {other.name or other.id} 太近（至少 {MIN_UNIT_GAP} 米）")
+    # 地块不挡路：它自己移动时也不受"离别人 0.7 米"约束（地形可以和人重叠）
+    if getattr(unit, "kind", "combatant") == "combatant":
+        for other in state.units.values():
+            if other.id == unit.id or not other.standing:
+                continue
+            if getattr(other, "kind", "combatant") != "combatant":
+                continue          # 区域不挡路
+            other_xy = unit_xy(state.board, other)
+            if other_xy is None:
+                continue
+            if math.dist(other_xy, target) < MIN_UNIT_GAP:
+                return _fail(f"离 {other.name or other.id} 太近（至少 {MIN_UNIT_GAP} 米）")
 
     origin_cell = unit.cell
     unit.add_ap(-cost)
@@ -263,6 +277,7 @@ def move_to(
         ),
     )
     unit.cell = nearest.id
+    _enter_auras(state, unit, here, target, book)
 
     state.journal.add(
         round_no=state.round_no,

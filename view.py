@@ -1,4 +1,4 @@
-"""图形界面 —— 在 24×24 米场地上自由走位。
+﻿"""图形界面 —— 在 24×24 米场地上自由走位。
 
 用法
 ----
@@ -40,7 +40,7 @@ if str(ROOT) not in sys.path:
 
 from engine import actions  # noqa: E402
 from engine import ai  # noqa: E402
-from engine import zones  # noqa: E402
+from engine import auras  # noqa: E402
 from engine.effects import EffectError  # noqa: E402
 from engine.factions import outcome  # noqa: E402
 from engine.geometry import unit_xy  # noqa: E402
@@ -277,7 +277,7 @@ class View:
         """把连续的非玩家回合自动走完，直到轮到 red。
 
         - **AI 单位**：规则在 `engine/ai.py`
-        - **地块单位**：轮到它就把整片地的效果结算一遍（`zones.take_turn`），然后自动过
+        - **地块单位**：轮到它就把整片地的效果结算一遍（`auras.refresh_auras`），然后自动过
 
         文本界面 `play.py` 走的是同一套函数，两边不会有两套行为。
         """
@@ -285,7 +285,7 @@ class View:
             unit = self.active()
             if unit is None:
                 return
-            if zones.is_zone(unit):
+            if auras.is_zone(unit):
                 # 光环已在 begin_turn 里脉冲过；地块没有别的动作
                 self.say(f"{unit.name or unit.id} 的光环结算")
                 lines: list[str] = []

@@ -1,4 +1,4 @@
-"""文本界面 —— 在终端里玩这个战棋。
+﻿"""文本界面 —— 在终端里玩这个战棋。
 
 用法
 ----
@@ -28,7 +28,7 @@ if str(ROOT) not in sys.path:
 
 from engine import actions  # noqa: E402
 from engine import ai  # noqa: E402
-from engine import zones  # noqa: E402
+from engine import auras  # noqa: E402
 from engine.effects import EffectError  # noqa: E402
 from engine.summon import SummonError  # noqa: E402
 from engine.checks import death_probability  # noqa: E402
@@ -398,7 +398,7 @@ class Game:
 
         两种"不需要玩家输入"的回合都在这里自动过：
         - **AI 单位**：走位/出手（`engine/ai.py`）
-        - **地块单位**：结算整片地的效果就结束（`engine/zones.take_turn`），它没有选择可做
+        - **地块单位**：结算整片地的效果就结束（`engine/auras.refresh_auras`），它没有选择可做
 
         为什么放在界面层：引擎只负责"动一个单位一个回合"，推进回合仍然是
         `end_turn` / `begin_turn`——日志、撤销、轮次结算一条都不变。
@@ -408,7 +408,7 @@ class Game:
             unit = current_unit(self.state)
             if unit is None:
                 return
-            if zones.is_zone(unit):
+            if auras.is_zone(unit):
                 # 光环已经在 begin_turn 里脉冲过了（它没有别的动作可做）
                 label = f"地块 {unit.name or unit.id}"
                 if unit.patch:

@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**218 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**224 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -150,11 +150,12 @@ python -B tools/check_content.py                    # 数据体检
 | 文件 | 改动 |
 |---|---|
 | `engine/unit.py` | 新 `Aura(radius, effects, label)`；`UnitTemplate.auras` / `Unit.auras` 取代 `zone_radius`+`zone_effects`（旧写法仍能读，自动合成一条光环）；`parse_auras()` |
-| `engine/zones.py` | `take_turn` → `pulse_auras`：**任何单位**的光环都能脉冲；同 patch 一起；不作用于拥有者自己 |
-| `engine/turn.py` | `begin_turn` 里脉冲（幂等：`turn_started_for` 挡住重复） |
-| `play.py` / `view.py` | 地块回合只打印"光环结算"并结束；光环效果走日志 |
-| `data/units/*_field.json` | 三个地块模板改用 `auras` |
-| `tests/test_zone_turn.py` | +3 条**战斗员光环**测试（同一机制） |
+| `engine/auras.py`（原 `zones.py`） | `refresh_auras`（拥有者回合续期）+ **`on_moved`（进入即上标签，双向）** |
+| `engine/turn.py` | `begin_turn` 里续期（幂等：`turn_started_for` 挡住重复） |
+| `engine/actions.py` | `move_to` / `move` 都结算进入光环；`move()` 顺手补上 `unit.pos`（原来只改 cell，位置会飘）；地块移动不再受 0.7 米间距限制 |
+| `engine/summon.py` | 召唤物"凭空出现"也算进入光环；地块不挡召唤点 |
+| `data/units/*_field.json` | 三个地块模板改用 `auras`，效果加 `"refresh": true` |
+| `tests/test_aura_turn.py` | 12 条回合/顺序 + **6 条进入光环**测试 |
 
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
@@ -206,11 +207,13 @@ python -B tools/check_content.py                    # 数据体检
 - 没有寻路、没有碰撞体；只有"目标点离别人不能少于 0.7 米"（`MIN_UNIT_GAP`）
 
 **光环**（`unit.auras`，所有单位都能有；地块的"地块效果"就是它的光环）：
-- 每条光环 = `radius` + `effects` + `label`；拥有者**回合开始时**脉冲一次（`turn.begin_turn` → `zones.pulse_auras`）
+- 每条光环 = `radius` + `effects` + `label`。**光环只上标签，不造成伤害**
+- **进入即上**：单位移动进入 → 立刻上标签（`auras.on_moved`，由 `move_to` / `move` / `summon.spawn` 调）
+- **每回合续期**：光环拥有者自己的回合开始时续期一次（`turn.begin_turn` → `auras.refresh_auras`）
+- **离开不摘**：标签靠自己的时限自然到期；同一标签**续期不叠层**（数据里写 `"refresh": true`）
+- **伤害永远由标签结算**，且结算在"**标签持有者本人**的回合"（`tag.hooks.turn_start`）
 - 光环**不作用于拥有者自己**
-- **地块不是特殊机制**：`kind="zone"` 只表示物理语义（不占位、不能被当目标、不挡路）；地块单位也会进行动顺序，也有自己的回合
-- **同 `patch` 的一片地共用一个行动槽**：轮到其中任何一个，整片光环一起脉冲，`end_turn` 跳过其余成员
-- 地块**只施加标签，不直接造成伤害**；伤害由标签的 `turn_start` 自己结算
+- **地块不是特殊机制**：`kind="zone"` 只表示物理语义（不占位、不能被当目标、不挡路）；地块也占行动槽，同 `patch` 共用一个
 
 **修正链**（`effects.execute_effects`）：
 ```
@@ -405,8 +408,9 @@ python -B tools/check_content.py                    # 数据体检
 合并的技术前置已经齐了，但**还没做**——它要动 `state.cell_tags`、`cell_tag_add/remove`、
 `cell_has` 条件、地图 schema、存档格式和一批反应链测试，单独一轮做。
 
-**2026-12-08 又进一步**：光环已经抬成"所有单位的能力"（`Unit.auras`），所以合并的目标形态明确了——
-**每个格标签 = 一个带光环的地块单位**：
+**2026-12-08 又进一步**：光环已经抬成"所有单位的能力"（`Unit.auras`），并且语义定为
+"进入即上标签 / 拥有者回合续期 / 离开不摘 / 不叠层 / 只上标签不造成伤害"。
+所以合并的目标形态明确了——**每个格标签 = 一个带光环的地块单位**：
 
 | 格标签 | 变成 |
 |---|---|

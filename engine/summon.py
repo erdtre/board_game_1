@@ -49,11 +49,13 @@ def spawn(
     pos: tuple[float, float] | None = None,
     uid: str | None = None,
     ignore: tuple[Unit, ...] = (),
+    book=None,
 ) -> Unit:
     """在 `cell_id`（默认格心）生成一个单位。
 
     `ignore` 里的单位不参与"太近"检查——召唤自己的召唤物时要把施法者排除，
     否则"从脚边冒出来"永远失败。
+    `book` 给了才会结算"凭空出现即进入光环"（见 `auras.on_moved`）。
     """
     if cell_id not in state.board:
         raise SummonError(f"召唤位置 {cell_id!r} 不存在")
@@ -62,6 +64,9 @@ def spawn(
     ignored = {u.id for u in ignore if u is not None}
     for other in state.units.values():
         if not other.standing or other.id in ignored:
+            continue
+        # 地块不挡路（和 `actions.move_to` 同一条口径），所以也不挡召唤
+        if getattr(other, "kind", "combatant") != "combatant":
             continue
         other_xy = unit_xy(state.board, other)
         if other_xy is None:
@@ -77,6 +82,11 @@ def spawn(
     unit.standing = True
     state.units[unit.id] = unit
     state.validate()
+
+    # 凭空出现 = 所有覆盖到它的光环都算"进入"
+    from .auras import on_moved
+
+    on_moved(state, unit, before=None, after=xy, book=book)
 
     state.journal.add(
         round_no=state.round_no,

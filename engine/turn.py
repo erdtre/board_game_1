@@ -30,7 +30,7 @@ from __future__ import annotations
 import random
 
 from .hooks import run_cell_expire, run_expire, run_turn_end, run_turn_start
-from .zones import pulse_auras
+from .auras import refresh_auras
 from .journal import KIND_TURN
 from .state import GameState, StateError
 from .tags import TagBook
@@ -94,8 +94,8 @@ def order_and_rolls(
 ) -> tuple[list[str], dict[str, float] | None]:
     """出手顺序 +（可选）这轮的掷骰结果。`rng` 为 None 时不掷骰、纯按先攻。
 
-    区域单位也进顺序（2026-12-08 改）：它们有自己的回合，只是没有选择——
-    轮到它时 `zones.take_turn` 把整片地的效果结算一遍，然后自动结束。
+    地块单位也进顺序（2026-12-08 改）：它们有自己的回合，但没有选择——
+    轮到它时 `auras.refresh_auras` 把范围内人的标签续期一遍，然后自动结束。
 
     排序键 `(-先攻, 类, patch, id)`：
     - 区域**不掷骰**（先攻写在数据里），所以同 patch 的成员必然连在一起；
@@ -249,7 +249,9 @@ def begin_turn(
 
     # 光环：轮到我，就让我周围感受一下我。
     # 地块单位的"技能"就是它的光环，所以这条对战斗员和地块是同一条路。
-    pulse_auras(state, unit, book)
+    # 光环：轮到我，就把周围人的标签**续期**一次（进入时已经上过了）。
+    # 地块单位的"技能"就是它的光环，所以这条对战斗员和地块是同一条路。
+    refresh_auras(state, unit, book)
     return unit
 
 
