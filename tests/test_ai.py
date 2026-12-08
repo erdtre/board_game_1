@@ -1,4 +1,4 @@
-r"""ai.py 的验收测试：敌我规则、选招、走位、越权调用。
+﻿r"""ai.py 的验收测试：敌我规则、选招、走位、越权调用。
 
 跑：
     cd E:\Games\board-game
@@ -18,11 +18,12 @@ from engine import ai  # noqa: E402
 from engine.board import load_board  # noqa: E402
 from engine.skill import load_skills  # noqa: E402
 from engine.state import GameState  # noqa: E402
-from engine.unit import Unit, load_template  # noqa: E402
+from engine.unit import Unit, load_template, load_templates  # noqa: E402
 
 MAP_FILE = ROOT / "data" / "maps" / "test_map.json"
 TPL_FILE = ROOT / "data" / "units" / "skeleton.json"
 ZONE_FILE = ROOT / "data" / "units" / "mud_field.json"
+TPL_DIR = ROOT / "data" / "units"
 SKILL_DIR = ROOT / "data" / "skills"
 
 
@@ -238,3 +239,105 @@ class TestSmartAI(unittest.TestCase):
         lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(3))
 
         self.assertFalse(any("盾墙" in line for line in lines), "已经挂过护甲，不该再放")
+
+class TestAIExtended(unittest.TestCase):
+    """2026-12-08：AI 会用范围技能、会召唤。"""
+
+    def setUp(self) -> None:
+        self.board = load_board(MAP_FILE)
+        self.tpl = load_template(TPL_FILE)
+        self.templates = load_templates(TPL_DIR)
+        self.skills = load_skills(SKILL_DIR)
+        self.state = GameState(board=self.board)
+        self.state.round_no = 1
+        self.aiu = Unit.from_template(self.tpl, "ai1", side="blue", cell="a")
+        self.state.place(self.aiu, "a")
+
+    def add(self, uid: str, cell: str, side: str = "red") -> Unit:
+        unit = Unit.from_template(self.tpl, uid, side=side, cell=cell)
+        self.state.place(unit, cell)
+        return unit
+
+    def test_01_damage_profile_sees_nested_area(self) -> None:
+        base, radius = ai.damage_profile(self.skills["frost_burst"])
+        self.assertAlmostEqual(base, 16.0, places=3)
+        self.assertAlmostEqual(radius, 2.0, places=3)
+
+    def test_02_damage_profile_of_single_target_skill(self) -> None:
+        base, radius = ai.damage_profile(self.skills["flame_bolt"])
+        self.assertAlmostEqual(base, 20.0, places=3)
+        self.assertEqual(radius, 0.0)
+
+    def test_03_area_skill_is_not_a_single_target_shot(self) -> None:
+        self.aiu.skill_ids = ["frost_burst"]
+        self.add("enemy", "b", "red")
+        # 范围技能不该出现在单体候选里（它的伤害不在顶层）
+        self.assertIsNone(ai.pick_shot(self.state, self.aiu, self.skills))
+
+    def test_04_picks_area_covering_two_enemies(self) -> None:
+        self.aiu.skill_ids = ["frost_burst"]
+        self.add("e1", "b", "red")
+        self.add("e2", "c", "red")
+
+        area = ai.pick_area(self.state, self.aiu, self.skills)
+
+        self.assertIsNotNone(area)
+        self.assertEqual(area.skill.id, "frost_burst")
+        self.assertGreater(len(area.hits), 1, "应该能圈到两个敌人")
+        self.assertGreater(area.score, 0)
+
+    def test_05_does_not_area_cast_into_own_side(self) -> None:
+        self.aiu.skill_ids = ["frost_burst"]
+        # 只有一个友军在圈里，敌人都在很远的地方（打不到）
+        ally = self.add("ally", "b", "blue")
+        area = ai.pick_area(self.state, self.aiu, self.skills)
+        self.assertTrue(area is None or area.score <= 0, "误伤友军应当是负收益")
+
+    def test_06_take_turn_uses_area_skill(self) -> None:
+        self.aiu.skill_ids = ["frost_burst"]
+        self.add("e1", "b", "red")
+        self.add("e2", "c", "red")
+
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(3))
+
+        self.assertTrue(any("冰爆" in line for line in lines), lines)
+
+    def test_07_summons_when_there_is_no_shot(self) -> None:
+        self.aiu.skill_ids = ["raise_dead"]
+        self.aiu.ap = 5.0
+        before = len(self.state.units)
+
+        lines = ai.take_turn(
+            self.state, self.aiu, self.skills, templates=self.templates
+        )
+
+        self.assertEqual(len(self.state.units), before + 1, "应该召唤出一个单位")
+        self.assertTrue(any("亡者复生" in line for line in lines), lines)
+
+    def test_08_does_not_summon_if_it_costs_the_only_attack(self) -> None:
+        # 有敌人可打、AP 只够"召唤 + 一点点"，不该召唤
+        self.aiu.skill_ids = ["raise_dead", "flame_bolt"]
+        self.aiu.ap = 4.0            # 召唤 3 + 攻击 2 = 5 > 4
+        self.add("enemy", "b", "red")
+        before = len(self.state.units)
+
+        lines = ai.take_turn(
+            self.state, self.aiu, self.skills, templates=self.templates
+        )
+
+        self.assertEqual(len(self.state.units), before, "不该召唤")
+        self.assertTrue(any("火焰箭" in line for line in lines), lines)
+
+    def test_09_does_not_summon_when_not_outnumbered(self) -> None:
+        # 1 打 1、AP 够召唤+攻击：不召唤，把 AP 花在输出上
+        self.aiu.skill_ids = ["raise_dead", "flame_bolt"]
+        self.aiu.ap = 5.0
+        self.add("enemy", "b", "red")
+        before = len(self.state.units)
+
+        lines = ai.take_turn(
+            self.state, self.aiu, self.skills, templates=self.templates
+        )
+
+        self.assertEqual(len(self.state.units), before, "不占劣势就不该召唤")
+        self.assertFalse(any("亡者复生" in line for line in lines), lines)

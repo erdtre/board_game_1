@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**261 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**270 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -207,6 +207,13 @@ python -B tools/check_content.py                    # 数据体检
 | `engine/effects.py` | 新 op `displace`（`mode: push/pull`、`distance`）；`EffectContext.origin_xy`（范围里是落点中心，单体是施法者） |
 | `data/units/*_field.json` | 三个地块 `displace_resist: 100` |
 | `tests/test_displace.py`（新，10 条） | 推离距离、抗性缩放、100% 不动、不扣 AP、被挡滑动、夹在棋盘内、范围牵引、保持 0.7 米、地块不动、推进光环上标签 |
+
+### AI 会用范围 / 召唤（2026-12-08）
+
+| 文件 | 改动 |
+|---|---|
+| `engine/ai.py` | `damage_profile()` **递归进 `area`** 找伤害；`_damaging_skills` 只留单体、新增 `_area_skills`；`pick_area()` 枚举敌方格当落点、**敌我收益相抵**、负收益不施放；`pick_summon()`（打不到人 或 人数劣势且不丢一刀）；`_cast()` 支持"落点"和"对自己"的日志措辞 |
+| `tests/test_ai.py` | +9 条：`damage_profile` 两级、范围不算单体候选、两敌聚堆选范围、误伤友军不施放、`take_turn` 真用冰爆、无敌人可打时召唤、会少打一刀就不召唤、不占劣势不召唤 |
 
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
@@ -420,13 +427,17 @@ python -B tools/check_content.py                    # 数据体检
   `DANGER_CHANCE`(0.25) → 用"保命技能"（效果里有 `damage_remove` 的治疗，或给自己上
   还没挂着的 `tag_add` 增益）③ 否则照常打 ④ 打不到就走近。
   这两个阈值是**占位值**，调起来只改 `engine/ai.py` 顶部两个常量。
+- **会用范围技能**：`damage_profile()` 递归进 `area` 找伤害；`pick_area()` 枚举
+  "敌方所在格"当圆心，收益 = Σ(对敌 伤害×斩杀率) − Σ(对自己人 同样口径)，
+  **负收益不施放**（不会往自己人堆里放冰爆）。
+- **会召唤**：`pick_summon()` 在两种情况下用——① 本来就打不到人；② 人数劣势且
+  召唤完**还剩得下一次进攻**。不做"召唤物值多少分"的估值（那是玩法判断）。
 
 还没做：
 
 - 会退、会站位（要先给 `preview` 加"假设位置"参数）
 - 同一格多敌人时按"最近的"选，而不是按格打
-- 会用召唤 / 范围技能（`_damaging_skills` 仍只认"带 reach 的单体伤害"，`area` 里的伤害
-  不会被它选中）
+- 范围收益**不含标签修正**（亡灵怕火这类），只看基伤 × 距离衰减
 
 ### 7.4 UI（等用户确认清单后做）
 

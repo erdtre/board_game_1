@@ -1,4 +1,4 @@
-"""人机单位：每回合挑一个动作，走一次 / 打一次就结束。
+﻿"""人机单位：每回合挑一个动作，走一次 / 打一次就结束。
 
 为什么这么笨
 -----------
@@ -29,12 +29,13 @@ import random
 from dataclasses import dataclass
 
 from . import actions
+from .auras import units_within
 from .checks import death_probability
 from .effects import EffectError
 from .factions import NEUTRAL_SIDE, PLAYER_SIDE
-from .geometry import unit_xy
+from .geometry import cell_xy, unit_xy
 from .preview import skill_preview
-from .skill import Skill, check_target
+from .skill import Skill, check_target, distance_m
 from .summon import SummonError
 from .tags import TagBook
 from .unit import Unit
@@ -44,9 +45,14 @@ __all__ = [
     "KILL_CHANCE",
     "DANGER_CHANCE",
     "Shot",
+    "AreaShot",
+    "damage_profile",
     "is_ai_controlled",
     "enemies_of",
     "nearest_enemy",
+    "pick_shot",
+    "pick_area",
+    "pick_summon",
     "self_care_skill",
     "take_turn",
 ]
@@ -125,28 +131,64 @@ def _score(shot: Shot) -> tuple[float, float]:
     return (shot.damage * shot.chance, shot.chance)
 
 
-def _damaging_skills(unit: Unit, skills: dict[str, Skill]) -> list[Skill]:
-    """这个单位学过的、能造成伤害的技能（按基伤降序）。
+def damage_profile(skill: Skill) -> tuple[float, float]:
+    """(基伤合计, 范围半径)。**会钻进 `area` 的嵌套效果里**。
 
-    `reach is None` 的技能（自疗、溃逃）不参与输出——第一版不教 AI 自保。
+    之前只看顶层的 `damage_add`，所以「冰爆」这种把伤害包在 `area` 里的技能
+    AI 完全看不见。这里递归扫描：顶层有伤害 → 半径 0（单体）；伤害在 area 里
+    → 半径取那条 area 的。
+    """
+    def scan(effects) -> tuple[float, float]:
+        total = 0.0
+        radius = 0.0
+        for eff in effects or []:
+            op = eff.get("op")
+            if op == "damage_add":
+                amount = float(eff.get("amount", 0))
+                if amount > 0:
+                    total += amount
+            elif op == "area":
+                sub_total, sub_radius = scan(eff.get("effects"))
+                if sub_total > 0:
+                    total += sub_total
+                    radius = max(radius, float(eff.get("radius", 0)) or sub_radius)
+        return total, radius
+
+    return scan(skill.effects)
+
+
+def _damaging_skills(unit: Unit, skills: dict[str, Skill]) -> list[Skill]:
+    """这个单位学过的、**单体**能造成伤害的技能。
+
+    `reach is None`（自疗/溃逃）不参与输出；范围技能走 `pick_area`，
+    不在这里混着，否则"拿敌人所在格当落点"会把单体逻辑撑歪。
     """
     out: list[Skill] = []
     for sid in unit.skill_ids:
         skill = skills.get(sid)
         if skill is None or skill.reach is None:
             continue
-        base = sum(
-            float(eff.get("amount", 0))
-            for eff in skill.effects
-            if eff.get("op") == "damage_add" and float(eff.get("amount", 0)) > 0
-        )
-        if base > 0:
+        base, radius = damage_profile(skill)
+        if base > 0 and radius <= 0:
+            out.append(skill)
+    return out
+
+
+def _area_skills(unit: Unit, skills: dict[str, Skill]) -> list[Skill]:
+    """能造成伤害的**范围**技能。"""
+    out: list[Skill] = []
+    for sid in unit.skill_ids:
+        skill = skills.get(sid)
+        if skill is None:
+            continue
+        base, radius = damage_profile(skill)
+        if base > 0 and radius > 0:
             out.append(skill)
     return out
 
 
 def pick_shot(state, unit: Unit, skills: dict[str, Skill]) -> Shot | None:
-    """现在能打出的最高分出手。打不到任何人就返回 None。
+    """现在能打出的最高分**单体**出手。打不到任何人就返回 None。
 
     合法性一律问 `skill_preview`（它内部调 `check_target`），所以行动力不够、
     射程不够、目标种类不对，这里都会自然返回 None，不需要另写一套判断。
@@ -163,6 +205,97 @@ def pick_shot(state, unit: Unit, skills: dict[str, Skill]) -> Shot | None:
             if best is None or _score(shot) > _score(best):
                 best = shot
     return best
+
+
+@dataclass(frozen=True, slots=True)
+class AreaShot:
+    """一次范围出手：落点 + 期望收益（敌方收益减去打到友军的代价）。"""
+
+    skill: Skill
+    center: str
+    score: float
+    hits: tuple[str, ...]
+
+
+def pick_area(state, unit: Unit, skills: dict[str, Skill]) -> AreaShot | None:
+    """挑一个范围落点：枚举"敌方所在格"当圆心，算期望收益。
+
+    收益 = Σ(对敌：伤害 × 斩杀率) − Σ(对自己人和自己：同样口径)。
+    范围是"全打"，所以必须把误伤算进去，否则 AI 会往自己人堆里放冰爆。
+
+    近似（已知、可接受）：不算标签修正（亡灵怕火之类），只看基伤 × 距离衰减。
+    """
+    best: AreaShot | None = None
+    enemies = [e for e in enemies_of(state, unit) if e.cell is not None]
+    if not enemies:
+        return None
+
+    for skill in _area_skills(unit, skills):
+        base, radius = damage_profile(skill)
+        for center_cell in {e.cell for e in enemies}:
+            if not check_target(state, unit.id, skill, center_cell):
+                continue
+            center_xy = cell_xy(state.board, center_cell)
+            power = skill.power_scale(
+                distance_m(state, unit, center_cell)
+            )
+            score = 0.0
+            hits: list[str] = []
+            for target in units_within(state, center_xy, radius):
+                damage = base * power
+                chance = death_probability(
+                    target.total_damage(None) + damage, target.resist.value
+                )
+                value = damage * chance
+                if target.id in {e.id for e in enemies}:
+                    score += value
+                else:
+                    score -= value
+                hits.append(target.id)
+            if not hits:
+                continue
+            if best is None or score > best.score:
+                best = AreaShot(skill, center_cell, score, tuple(sorted(hits)))
+    return best
+
+
+def pick_summon(state, unit: Unit, skills: dict[str, Skill], book=None) -> Skill | None:
+    """现在该不该召唤：只在"不会因此少打一刀"时召唤。
+
+    判定很简单：召唤费付完之后，**还剩得下一次最便宜的进攻**，或者**本来就打不到人**。
+    这样亡灵法师不会因为召唤把这一回合的输出全吃掉。
+    """
+    for sid in unit.skill_ids:
+        skill = skills.get(sid)
+        if skill is None or not any(e.get("op") == "summon" for e in skill.effects):
+            continue
+        if not skill.allows("self"):
+            continue          # 现在只会在自己脚边召唤
+        if not check_target(state, unit.id, skill, unit.cell, book=book):
+            continue
+        cost = actions.skill_cost(unit, skill, book)
+        cheapest_attack = None
+        for attack in _damaging_skills(unit, skills) + _area_skills(unit, skills):
+            price = actions.skill_cost(unit, attack, book)
+            cheapest_attack = price if cheapest_attack is None else min(cheapest_attack, price)
+
+        allies = [
+            u for u in state.units.values()
+            if u.standing
+            and getattr(u, "kind", "combatant") == "combatant"
+            and u.side == unit.side
+        ]
+        outnumbered = len(allies) < len(enemies_of(state, unit))
+
+        # 值得召唤的两种情况：
+        # 1) 本来就打不到人（这一回合的 AP 没有更好的去处）；
+        # 2) 人数劣势，而且召唤完还剩得下一次进攻（不会白丢一刀）。
+        # 不做"召唤物值多少分"的估值——那需要玩法上的判断，留给调参时再定。
+        if cheapest_attack is None:
+            return skill
+        if outnumbered and unit.ap - cost >= cheapest_attack:
+            return skill
+    return None
 
 
 def ideal_range(unit: Unit, skills: dict[str, Skill]) -> float | None:
@@ -262,6 +395,8 @@ def _cast(
     templates: dict | None,
     rng: random.Random | None,
     shot: Shot | None,
+    *,
+    target_cell: str | None = None,
 ) -> tuple[list[str], bool]:
     """放一个技能并返回（日志行, 是否成功）。
 
@@ -270,12 +405,16 @@ def _cast(
     """
     name = unit.name or unit.id
     label = skill.name or skill.id
-    if target.cell is None:
+    cell = target_cell or target.cell
+    if cell is None:
         return [f"{name} 想用「{label}」，但目标不在棋盘上"], False
-    target_name = target.name or target.id
+    if target_cell is not None:
+        target_name = f"落点 {cell}"
+    else:
+        target_name = "自己" if target.id == unit.id else (target.name or target.id)
     try:
         result = actions.use_skill(
-            state, unit.id, skill, target.cell,
+            state, unit.id, skill, cell,
             rng=rng, book=book, templates=templates,
         )
     except (EffectError, SummonError) as exc:
@@ -318,6 +457,7 @@ def take_turn(
             break
 
         shot = pick_shot(state, unit, skills)
+        area = pick_area(state, unit, skills)
 
         # ① 能确定收人头 → 先收（"斩杀率够高"比"这一下打得疼"更值得）
         if shot is not None and shot.chance >= KILL_CHANCE:
@@ -337,7 +477,27 @@ def take_turn(
                     break
                 continue
 
-        # ③ 有能打的就打
+        # ③ 召唤：只在"不会因此少打一刀"时才做（pick_summon 里判的）
+        summon_skill = pick_summon(state, unit, skills, book)
+        if summon_skill is not None:
+            out, ok = _cast(state, unit, summon_skill, unit, book, templates, rng, None)
+            lines.extend(out)
+            if not ok:
+                break
+            continue
+
+        # ④ 输出：单体出手 vs 范围落点，比期望收益
+        shot_value = _score(shot)[0] if shot is not None else float("-inf")
+        area_value = area.score if area is not None else float("-inf")
+        if area is not None and area_value > 0 and area_value > shot_value:
+            out, ok = _cast(
+                state, unit, area.skill, unit, book, templates, rng, None,
+                target_cell=area.center,
+            )
+            lines.extend(out)
+            if not ok:
+                break
+            continue
         if shot is not None:
             out, ok = _cast(state, unit, shot.skill, shot.target, book, templates, rng, shot)
             lines.extend(out)
