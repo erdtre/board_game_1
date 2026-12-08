@@ -17,6 +17,10 @@
       "op": "damage_add",
       "type": "physical",
       "amount": 12
+    },
+    {
+      "op": "death_check",
+      "rule": "execution"
     }
   ],
   "desc": "枪尖只有一点到肉：远而稳，近了反而使不上力。"

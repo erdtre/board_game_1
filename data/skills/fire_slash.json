@@ -20,6 +20,10 @@
       "op": "damage_add",
       "type": "physical",
       "amount": 4
+    },
+    {
+      "op": "death_check",
+      "rule": "execution"
     }
   ],
   "desc": "附着火焰的斩击：一半火焰、一半物理。",

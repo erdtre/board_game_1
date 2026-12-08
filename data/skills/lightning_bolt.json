@@ -17,6 +17,10 @@
       "op": "damage_add",
       "type": "lightning",
       "amount": 15
+    },
+    {
+      "op": "death_check",
+      "rule": "execution"
     }
   ],
   "desc": "落雷。潮湿的目标会吃双倍的痛。",

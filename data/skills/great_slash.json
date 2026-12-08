@@ -17,6 +17,10 @@
       "op": "damage_add",
       "type": "physical",
       "amount": 22
+    },
+    {
+      "op": "death_check",
+      "rule": "execution"
     }
   ],
   "desc": "双手发力，比剑盾重得多，但举不动盾。"

@@ -17,6 +17,10 @@
       "op": "damage_add",
       "type": "fire",
       "amount": 20
+    },
+    {
+      "op": "death_check",
+      "rule": "execution"
     }
   ],
   "desc": "远程火焰冲击。",
