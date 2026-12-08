@@ -1,0 +1,29 @@
+{
+  "id": "fire_body",
+  "label": "火焰之躯",
+  "scope": "unit",
+  "stackable": false,
+  "duration_default": null,
+  "hooks": {
+    "on_incoming_skill": [
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 0,
+        "when": { "damage_type": "fire" }
+      },
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 2.0,
+        "when": { "damage_type": "frost" }
+      },
+      {
+        "op": "param_mul",
+        "field": "amount",
+        "value": 1.0,
+        "when": { "damage_type": "physical" }
+      }
+    ]
+  }
+}

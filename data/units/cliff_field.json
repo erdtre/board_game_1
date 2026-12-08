@@ -17,5 +17,6 @@
       "label": "崖壁"
     }
   ],
-  "displace_resist": 100
+  "displace_resist": 100,
+  "resist": 40
 }

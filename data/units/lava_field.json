@@ -3,6 +3,11 @@
   "name": "熔岩地带",
   "kind": "zone",
   "initiative": 8,
+  "resist": 40,
+  "displace_resist": 100,
+  "tag_ids": [
+    "fire_body"
+  ],
   "auras": [
     {
       "radius": 3.0,
@@ -17,5 +22,12 @@
       "label": "熔岩地带"
     }
   ],
-  "displace_resist": 100
+  "on_death": [
+    {
+      "op": "summon",
+      "template": "rubble_tile",
+      "at": "caster_cell",
+      "side": "neutral"
+    }
+  ]
 }

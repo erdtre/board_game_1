@@ -1,4 +1,4 @@
-# 交接文档（HANDOFF）
+﻿# 交接文档（HANDOFF）
 
 > 这是**这个项目**的交接。通用协作协议在 `E:\Games\AGENTS.md`（跨项目），项目骨架在 `E:\Games\` 根目录。
 > 每次工作结束更新这里：做完什么 / 为什么 / 卡在哪 / 下次从哪开始。
@@ -6,8 +6,8 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**270 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
-- 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
+- 测试：**276 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 规模：143 个受版本管理的文件｜技能 13｜标签 49｜单位模板 10｜地图 3｜场景 3
 
 ---
 
@@ -214,6 +214,16 @@ python -B tools/check_content.py                    # 数据体检
 |---|---|
 | `engine/ai.py` | `damage_profile()` **递归进 `area`** 找伤害；`_damaging_skills` 只留单体、新增 `_area_skills`；`pick_area()` 枚举敌方格当落点、**敌我收益相抵**、负收益不施放；`pick_summon()`（打不到人 或 人数劣势且不丢一刀）；`_cast()` 支持"落点"和"对自己"的日志措辞 |
 | `tests/test_ai.py` | +9 条：`damage_profile` 两级、范围不算单体候选、两敌聚堆选范围、误伤友军不施放、`take_turn` 真用冰爆、无敌人可打时召唤、会少打一刀就不召唤、不占劣势不召唤 |
+
+### 板块一：地块耐久数据（2026-12-08）
+
+| 文件 | 改动 |
+|---|---|
+| `data/tags/fire_body.json`（新） | 「火焰之躯」：火 ×0（免疫）／冰 ×2.0／physical ×1.0 |
+| `data/units/rubble_tile.json`（新） | 瓦砾地块：`kind: zone`、`resist: 30`、`displace_resist: 100`、光环给 `slowed` |
+| `data/units/lava_field.json` | `resist: 40`、`tag_ids: ["fire_body"]`、`on_death` → 召唤瓦砾 |
+| `data/units/mud_field.json` / `cliff_field.json` | `resist: 40`（有耐久但不会留下继任者） |
+| `tests/test_terrain_durability.py`（新，6 条） | 火免疫、冰双倍、土中性、普通地块怕火、熔岩毁坏留瓦砾、抗性够高挨一下不碎 |
 
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
@@ -537,8 +547,17 @@ python -B tools/check_content.py                    # 数据体检
 
 1. **`on_death` 效果链** + 统一死亡出口 `kill()`（✅ **已完成 2026-12-08**，见 §2）
 2. **范围伤害选择器**（✅ **已完成 2026-12-08**）：新 op `area`，落点=目标格中心、半径按米、**全打**（含自己/友军/地块）
-3. **地块数据**：`resist: 40` + `fire_body` 标签 + `on_death`（熔岩 → 瓦砾）
-4. **反应链迁移**：油污→燃烧地表 改成死亡链，然后删 `cell_tag_add/remove`
+3. **地块数据**（✅ **已完成 2026-12-08**）：`fire_body`（火 ×0／冰 ×2.0／土 ×1.0）、三个地块模板 `resist: 40`、
+   熔岩 `on_death` → 召唤 `rubble_tile`（瓦砾，`resist: 30`，光环给 `slowed`）
+4. **反应链迁移**：油污→燃烧地表 改成死亡链，然后删 `cell_tag_add/remove`（属于板块二，未做）
+
+实测（真实 `field` 场景，r1 拿冰爆打熔岩）：
+
+```
+熔岩：抗性 40.0 | 标签 ['fire_body'] | 位置 F6
+第 1 发冰爆：冰霜积累 20.7        ← 16 × 衰减 0.646 × 2.0（冰克制）
+第 2 发冰爆：熔岩毁坏，原地留下 rubble_tile
+```
 
 #### `on_death` 的形态
 

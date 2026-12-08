@@ -1,0 +1,22 @@
+{
+  "id": "rubble_tile",
+  "name": "瓦砾",
+  "kind": "zone",
+  "initiative": 4,
+  "resist": 30,
+  "displace_resist": 100,
+  "auras": [
+    {
+      "radius": 1.0,
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "slowed",
+          "duration": 2,
+          "refresh": true
+        }
+      ],
+      "label": "瓦砾"
+    }
+  ]
+}
