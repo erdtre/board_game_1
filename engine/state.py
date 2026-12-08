@@ -33,7 +33,7 @@ from .unit import TagRef, Unit, merge_tag
 
 __all__ = ["StateError", "GameState", "SAVE_VERSION"]
 
-SAVE_VERSION = 1
+SAVE_VERSION = 2
 
 
 class StateError(ValueError):
@@ -75,6 +75,12 @@ class GameState:
             if not unit.standing:
                 raise StateError(
                     f"角色 {unit.id!r} 已失去战斗能力却仍占据格 {unit.cell!r}（离场应清空 cell）"
+                )
+            # patch 是"同一片地的地块单位共用一个行动槽"，战斗员不该有
+            if getattr(unit, "patch", "") and getattr(unit, "kind", "combatant") != "zone":
+                raise StateError(
+                    f"角色 {unit.id!r} 带着 patch={unit.patch!r}，但 kind 不是 zone"
+                    "（同片共用行动槽只属于地块单位）"
                 )
 
         for cell_id in self.cell_tags:
@@ -291,4 +297,12 @@ class GameState:
         if not p.is_file():
             raise FileNotFoundError(f"存档不存在: {p}")
         with p.open("r", encoding="utf-8-sig") as f:
-            return cls.from_dict(json.load(f))
+            data = json.load(f)
+        version = int(data.get("version", 0))
+        if version > SAVE_VERSION:
+            # 比引擎新 → 很可能有不认识的字段，宁可拒绝也不要读出一半
+            raise StateError(
+                f"存档版本 {version} 比当前引擎（{SAVE_VERSION}）新，无法读取"
+            )
+        # 旧版本（含没有 version 字段的）走 `from_dict` 里的兼容解析
+        return cls.from_dict(data)

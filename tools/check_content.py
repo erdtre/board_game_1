@@ -1,4 +1,4 @@
-"""数据体检：把 `data/` 下所有 JSON 的字符串引用对一遍。
+﻿"""数据体检：把 `data/` 下所有 JSON 的字符串引用对一遍。
 
 为什么要这个脚本
 ----------------
@@ -222,6 +222,7 @@ def check_effect_list(
     kind: str,
     tags: dict[str, Any],
     skills: dict[str, Any],
+    units: dict[str, Any],
     usage: dict[str, list[str]],
     type_usage: dict[str, int],
 ) -> None:
@@ -309,7 +310,22 @@ def check_effect_list(
                     loc,
                     f"判定口径 {rule!r} 没有注册（已注册：{sorted(RULES)}）",
                 )
+        elif op == "summon":
+            template = eff.get("template")
+            if isinstance(template, str) and template not in units:
+                rep.err(
+                    "E-REF",
+                    loc,
+                    f"召唤模板 {template!r} 不存在（data/units/ 下没有）",
+                )
         elif op == "area":
+            radius = eff.get("radius")
+            if not isinstance(radius, (int, float)) or radius <= 0:
+                rep.err(
+                    "E-PARAM",
+                    loc,
+                    f"area 的 radius 必须是正数，收到 {radius!r}",
+                )
             # 范围 op 里还嵌着一层效果链：递归检查，否则里面写错一个 op 体检看不见
             check_effect_list(
                 rep,
@@ -318,6 +334,7 @@ def check_effect_list(
                 kind="effects",
                 tags=tags,
                 skills=skills,
+                units=units,
                 usage=usage,
                 type_usage=type_usage,
             )
@@ -449,6 +466,7 @@ def check_tags(
     rep: Report,
     tags: dict[str, tuple[Path, dict[str, Any]]],
     skills: dict[str, tuple[Path, dict[str, Any]]],
+    units: dict[str, tuple[Path, dict[str, Any]]],
     usage: dict[str, list[str]],
     type_usage: dict[str, int],
 ) -> None:
@@ -483,6 +501,7 @@ def check_tags(
                 kind=kind,
                 tags=tags,
                 skills=skills,
+                units=units,
                 usage=usage,
                 type_usage=type_usage,
             )
@@ -500,6 +519,7 @@ def check_tags(
                 kind="effects",
                 tags=tags,
                 skills=skills,
+                units=units,
                 usage=usage,
                 type_usage=type_usage,
             )
@@ -616,6 +636,7 @@ def check_skills(
     rep: Report,
     tags: dict[str, tuple[Path, dict[str, Any]]],
     skills: dict[str, tuple[Path, dict[str, Any]]],
+    units: dict[str, tuple[Path, dict[str, Any]]],
     usage: dict[str, list[str]],
     type_usage: dict[str, int],
 ) -> None:
@@ -645,6 +666,7 @@ def check_skills(
             kind="effects",
             tags=tags,
             skills=skills,
+            units=units,
             usage=usage,
             type_usage=type_usage,
         )
@@ -656,6 +678,7 @@ def check_units(
     skills: dict[str, tuple[Path, dict[str, Any]]],
     units: dict[str, tuple[Path, dict[str, Any]]],
     usage: dict[str, list[str]],
+    type_usage: dict[str, int],
 ) -> None:
     for unit_id, (path, raw) in units.items():
         where = rel(path)
@@ -682,6 +705,42 @@ def check_units(
                 rep.err("E-REF", where, f"图片文件不存在：{tpl.image!r}")
         if not 0 <= tpl.resist <= 100:
             rep.warn("W-RANGE", where, f"死亡抗性 {tpl.resist} 不在 0–100，引擎会截断")
+
+        # 光环与死亡效果：和技能效果是同一套 op，必须过同一套校验。
+        # 漏了这段的话，"光环里写错一个 op 名"要到玩家走到那块地上才炸。
+        for i, aura in enumerate(raw.get("auras") or []):
+            if not isinstance(aura, dict):
+                rep.err("E-SCHEMA", where, f"第 {i} 条光环不是字典")
+                continue
+            radius = aura.get("radius")
+            if not isinstance(radius, (int, float)) or radius <= 0:
+                rep.err(
+                    "E-PARAM",
+                    where,
+                    f"第 {i} 条光环的 radius 必须是正数，收到 {radius!r}",
+                )
+            check_effect_list(
+                rep,
+                f"{where} auras[{i}].effects",
+                aura.get("effects"),
+                kind="effects",
+                tags=tags,
+                skills=skills,
+                units=units,
+                usage=usage,
+                type_usage=type_usage,
+            )
+        check_effect_list(
+            rep,
+            f"{where} on_death",
+            raw.get("on_death"),
+            kind="effects",
+            tags=tags,
+            skills=skills,
+            units=units,
+            usage=usage,
+            type_usage=type_usage,
+        )
 
 
 def check_scenarios(
@@ -782,11 +841,11 @@ def run(data_dir: Path) -> Report:
     skills = load_dir(DATA / "skills", rep)
     units = load_dir(DATA / "units", rep)
 
-    check_tags(rep, tags, skills, usage, type_usage)
+    check_tags(rep, tags, skills, units, usage, type_usage)
     terrains = check_terrains(rep, tags, usage)
     cells_by_map = check_maps(rep, tags, terrains, usage)
-    check_skills(rep, tags, skills, usage, type_usage)
-    check_units(rep, tags, skills, units, usage)
+    check_skills(rep, tags, skills, units, usage, type_usage)
+    check_units(rep, tags, skills, units, usage, type_usage)
     check_scenarios(rep, skills, cells_by_map)
     report_orphans(rep, tags, usage)
 

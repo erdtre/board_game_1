@@ -1,4 +1,4 @@
-# 交接文档（HANDOFF）
+﻿# 交接文档（HANDOFF）
 
 > 这是**这个项目**的交接。通用协作协议在 `E:\Games\AGENTS.md`（跨项目），项目骨架在 `E:\Games\` 根目录。
 > 每次工作结束更新这里：做完什么 / 为什么 / 卡在哪 / 下次从哪开始。
@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**241 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**246 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -178,6 +178,18 @@ python -B tools/check_content.py                    # 数据体检
 | `tools/check_content.py` | `OP_SCHEMA` 补 `area`，并**递归检查嵌套 effects**（不然里面写错 op 体检看不见） |
 | `tests/test_area.py`（新，6 条） | 全打（含自己）、打到地块、圈外不打、范围技能可打空地、地块被打死触发 on_death、战斗员走同一条死亡路径 |
 
+再做一批"地基收尾"（2026-12-08，用户指定 1+2+6）：
+
+| 文件 | 改动 |
+|---|---|
+| `tools/check_content.py` | 补三处校验：**单位模板的 `auras` / `on_death` 效果链**（以前完全没查，写错 op 要到运行时才炸）、`summon.template` 引用、`area.radius` 必须是正数；`check_effect_list` 增加 `units` 参数并递归进 `area` |
+| `engine/state.py` | `SAVE_VERSION` **1 → 2**；`load()` 读到**比自己新**的版本直接报错（不再读出一半）；`validate()` 加一条：`patch` 非空的单位必须是 `kind=="zone"` |
+| `tests/test_save_load.py` | +3 条：写出的版本号正确、拒绝更新版本、老版本仍可读 |
+| `tests/test_unit_state.py` | +2 条：战斗员带 `patch` 被拒、地块带 `patch` 正常 |
+
+> 副作用（好事）：体检现在会扫 `auras` 里的 `tag_add`，所以"孤儿标签"从 17 降到 14——
+> `burning` / `climbing` / `slowed` 终于被正确算作"有人用"了（之前工具不扫区域效果，误报）。
+
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
 
@@ -239,7 +251,7 @@ python -B tools/check_content.py                    # 数据体检
 **修正链**（`effects.execute_effects`）：
 ```
 先过出手方标签（on_outgoing_skill：攀爬 ×0.6、虚弱）
-再过挨打方标签（on_incoming_skill：亡灵怕火 ×0.5）
+再过挨打方标签（on_incoming_skill：例 `construct` 对物理/火/冰 ×0.5、对心灵 ×0）
 ```
 
 ---
@@ -498,7 +510,8 @@ death_check 成功 → death.kill(state, unit)
                     └─ 处理遗体：地块 → despawn()；战斗员 → incapacitate()
 ```
 
-> **文档过期提醒**：HANDOFF §3 那句"亡灵怕火 ×0.5"与数据不符（`undead.json` 的 hooks 是空的），改文档时删掉。
+> **已修正（2026-12-08）**：§3 原来写"亡灵怕火 ×0.5"，但 `undead.json` 的 hooks 是空的——
+> 数据里真正有克制/免疫的是 `construct`（物理/火/冰 ×0.5、心灵 ×0）等 13 条。已按数据改写 §3。
 
 ## 8. 踩过的坑（别再踩）
 

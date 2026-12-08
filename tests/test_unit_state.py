@@ -223,3 +223,22 @@ class TestState(BaseCase):
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
+
+class TestPatchRule(BaseCase):
+    """`patch` 只属于地块单位：战斗员带了它会让"同片一槽"的逻辑串味。"""
+
+    def test_01_combatant_with_patch_rejected(self) -> None:
+        state = self.new_state()
+        unit = self.new_unit("u1", "a")
+        unit.patch = "lava"
+        state.place(unit, "a")
+
+        with self.assertRaises(StateError):
+            state.validate()
+
+    def test_02_zone_with_patch_is_fine(self) -> None:
+        state = self.new_state()
+        zone = Unit(id="z1", name="z1", kind="zone", side="neutral", cell="b",
+                    initiative=Stat(3), ap=3.0, patch="lava")
+        state.place(zone, "b")
+        state.validate()          # 不抛就行

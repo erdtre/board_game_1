@@ -1,4 +1,4 @@
-"""存档 / 读档的验收测试。
+﻿"""存档 / 读档的验收测试。
 
 引擎早就有 `GameState.save()` / `load()`，但一直没人用；2026-12-08 接进界面时
 补上这些测试，免得"能存不能读"这种问题留到玩家手上。
@@ -21,7 +21,7 @@ if str(ROOT) not in sys.path:
 from engine import actions  # noqa: E402
 from engine.board import load_board  # noqa: E402
 from engine.skill import load_skills  # noqa: E402
-from engine.state import SAVE_VERSION, GameState  # noqa: E402
+from engine.state import SAVE_VERSION, GameState, StateError  # noqa: E402
 from engine.unit import Unit, load_template  # noqa: E402
 
 MAP_FILE = ROOT / "data" / "maps" / "test_map.json"
@@ -133,3 +133,54 @@ class TestLoad(SaveLoadCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestVersion(DeathCaseLike := unittest.TestCase):
+    """存档版本：新引擎写 2，读到比自己新的要拒绝。"""
+
+    def make_state(self):
+        board = load_board(MAP_FILE)
+        tpl = load_template(TPL_FILE)
+        state = GameState(board=board)
+        state.place(Unit.from_template(tpl, "u1", side="red", cell="a"), "a")
+        return state
+
+    def test_01_writes_current_version(self) -> None:
+        import json
+        state = self.make_state()
+        tmpdir = ROOT / "save" / "_test_tmp"
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        path = tmpdir / "v.json"
+        state.save(path)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(data["version"], SAVE_VERSION)
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_02_refuses_newer_version(self) -> None:
+        import json
+        state = self.make_state()
+        tmpdir = ROOT / "save" / "_test_tmp"
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        tmpdir.mkdir(parents=True, exist_ok=True)
+        path = tmpdir / "future.json"
+        data = state.to_dict()
+        data["version"] = SAVE_VERSION + 1
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        with self.assertRaises(StateError):
+            GameState.load(path)
+        shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def test_03_accepts_old_version(self) -> None:
+        import json
+        state = self.make_state()
+        tmpdir = ROOT / "save" / "_test_tmp"
+        shutil.rmtree(tmpdir, ignore_errors=True)
+        tmpdir.mkdir(parents=True, exist_ok=True)
+        path = tmpdir / "old.json"
+        data = state.to_dict()
+        data["version"] = 1          # 老档：靠 from_dict 的兼容解析
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+        back = GameState.load(path)
+        self.assertIn("u1", back.units)
+        shutil.rmtree(tmpdir, ignore_errors=True)
