@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import random
 
-from .hooks import run_cell_expire, run_expire, run_turn_end, run_turn_start
+from .hooks import run_expire, run_turn_end, run_turn_start
 from .auras import refresh_auras
 from .journal import KIND_TURN
 from .state import GameState, StateError
@@ -324,11 +324,10 @@ def finish_round(state: GameState) -> None:
 
 
 def end_round(state: GameState, book: TagBook | None = None) -> dict[str, list[str]]:
-    """收尾一轮：地块标签倒计时 -1，返回 {格id: [到期标签]}。
+    """收尾一轮。
 
-    地块没有"自己的回合"，只能挂在轮边界上（见 docs/04-mechanics.md §10）。
-    给了 `book` 才会跑地块标签的 `on_expire`（和角色标签同一套语义：
-    "时间到了"才触发，"被技能移除"不触发）。
+    2026-12-08：地块标签（`state.cell_tags`）整套删掉了，地块现在是单位，
+    它的持续时间靠自己的标签在 `end_turn` 里倒计时。所以这里只剩"标记本轮已收尾"。
     """
     if not is_round_over(state):
         raise StateError(
@@ -338,15 +337,4 @@ def end_round(state: GameState, book: TagBook | None = None) -> dict[str, list[s
         # 幂等：重复收尾不能让地块标签多扣一次。
         return {}
     state.round_closed = True
-    expired = state.tick_cell_tags()
-    if expired:
-        state.journal.add(
-            round_no=state.round_no,
-            kind=KIND_TURN,
-            action="round_end",
-            note="地块标签到期：" + "、".join(f"{k}({','.join(v)})" for k, v in expired.items()),
-            expired=expired,
-        )
-        if book is not None:
-            run_cell_expire(state, book, expired)
-    return expired
+    return {}

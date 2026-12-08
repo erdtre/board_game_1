@@ -502,8 +502,28 @@ class View:
             )
             self.screen.blit(name, (sx - name.get_width() // 2, sy + 14))
 
+    @staticmethod
+    def terrain_color(unit) -> tuple[int, int, int]:
+        """地块单位在顺序条上的颜色（靠模板 id 认，不靠名字）。"""
+        tid = getattr(unit, "template_id", "") or ""
+        if "fire" in tid or "lava" in tid:
+            return (215, 110, 60)
+        if "water" in tid:
+            return (90, 140, 200)
+        if "snow" in tid:
+            return (200, 210, 225)
+        if "flammable" in tid:
+            return (200, 170, 70)
+        if "fragile" in tid:
+            return (150, 150, 160)
+        return (140, 125, 100)      # 难行地面一类
+
     def draw_turn_strip(self) -> None:
-        """顶部出手顺序条：谁先谁后一目了然。"""
+        """顶部出手顺序条：谁先谁后一目了然。
+
+        地块单位只画一根**窄色块**、不写名字（2026-12-08 用户要求）：
+        一片地图上可能有十几个地块，写全名会把整条挤爆。
+        """
         x = MARGIN
         active = self.active()
         head = self.font_small.render("出手顺序", True, DIM)
@@ -513,8 +533,15 @@ class View:
             unit = self.state.units.get(uid)
             if unit is None or not unit.standing:
                 continue
-            label = unit.name or unit.id
             now = active is not None and uid == active.id
+            if getattr(unit, "kind", "combatant") == "zone":
+                block = pygame.Rect(x, 6, 7, 16)
+                pygame.draw.rect(self.screen, self.terrain_color(unit), block, border_radius=2)
+                if now:
+                    pygame.draw.rect(self.screen, ACCENT, block.inflate(4, 4), 1, border_radius=3)
+                x += block.width + 4
+                continue
+            label = unit.name or unit.id
             txt = self.font_small.render(label, True, (20, 20, 24) if now else (205, 210, 220))
             chip = pygame.Rect(x, 4, txt.get_width() + 14, 20)
             pygame.draw.rect(self.screen, ACCENT if now else (52, 56, 64), chip, border_radius=4)

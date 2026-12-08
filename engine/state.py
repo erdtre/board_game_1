@@ -44,7 +44,6 @@ class StateError(ValueError):
 class GameState:
     board: Board
     units: dict[str, Unit] = field(default_factory=dict)
-    cell_tags: dict[str, list[TagRef]] = field(default_factory=dict)
     round_no: int = 0
     active_unit_id: str | None = None
     turn_order: list[str] = field(default_factory=list)
@@ -82,10 +81,6 @@ class GameState:
                     f"角色 {unit.id!r} 带着 patch={unit.patch!r}，但 kind 不是 zone"
                     "（同片共用行动槽只属于地块单位）"
                 )
-
-        for cell_id in self.cell_tags:
-            if cell_id not in self.board:
-                raise StateError(f"地块标签挂在不存在的格 {cell_id!r} 上")
 
         if self.active_unit_id is not None and self.active_unit_id not in self.units:
             raise StateError(f"当前行动角色 {self.active_unit_id!r} 不存在")
@@ -184,53 +179,6 @@ class GameState:
     # 地块标签
     # ------------------------------------------------------------------ #
 
-    def add_cell_tag(
-        self,
-        cell_id: str,
-        tag: TagRef,
-    ) -> TagRef:
-        if cell_id not in self.board:
-            raise StateError(f"格 {cell_id!r} 不存在")
-        tags = self.cell_tags.setdefault(cell_id, [])
-        for existing in tags:
-            if existing.id == tag.id:
-                return merge_tag(existing, tag)
-        tags.append(tag)
-        return tag
-
-    def cell_tags_of(self, cell_id: str) -> list[TagRef]:
-        return list(self.cell_tags.get(cell_id, []))
-
-    def has_cell_tag(self, cell_id: str, tag_id: str) -> bool:
-        return any(t.id == tag_id for t in self.cell_tags.get(cell_id, []))
-
-    def remove_cell_tag(self, cell_id: str, tag_id: str) -> bool:
-        tags = self.cell_tags.get(cell_id)
-        if not tags:
-            return False
-        kept = [t for t in tags if t.id != tag_id]
-        removed = len(kept) != len(tags)
-        if kept:
-            self.cell_tags[cell_id] = kept
-        else:
-            del self.cell_tags[cell_id]
-        return removed
-
-    def tick_cell_tags(self) -> dict[str, list[str]]:
-        """回合推进：地块标签倒计时，返回 {格id: [到期的标签id]}。"""
-        expired: dict[str, list[str]] = {}
-        for cell_id in list(self.cell_tags):
-            tags = self.cell_tags[cell_id]
-            gone = [t.id for t in tags if t.tick()]
-            if gone:
-                expired[cell_id] = gone
-                kept = [t for t in tags if t.id not in gone]
-                if kept:
-                    self.cell_tags[cell_id] = kept
-                else:
-                    del self.cell_tags[cell_id]
-        return expired
-
     # ------------------------------------------------------------------ #
     # 序列化
     # ------------------------------------------------------------------ #
@@ -240,7 +188,6 @@ class GameState:
             "version": SAVE_VERSION,
             "board": self.board.to_dict(),
             "units": [u.to_dict() for u in self.units.values()],
-            "cell_tags": {cid: [t.to_dict() for t in ts] for cid, ts in self.cell_tags.items()},
             "round_no": self.round_no,
             "active_unit_id": self.active_unit_id,
             "turn_order": list(self.turn_order),
@@ -260,14 +207,9 @@ class GameState:
             if unit.id in units:
                 raise StateError(f"存档中存在重复的角色 id {unit.id!r}")
             units[unit.id] = unit
-        cell_tags = {
-            cid: [TagRef.from_dict(t) for t in tags]
-            for cid, tags in data.get("cell_tags", {}).items()
-        }
         return cls(
             board=board,
             units=units,
-            cell_tags=cell_tags,
             round_no=int(data.get("round_no", 0)),
             active_unit_id=data.get("active_unit_id"),
             turn_order=list(data.get("turn_order", [])),

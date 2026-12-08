@@ -61,7 +61,6 @@ class TestOrder(TurnCase):
         self.assertEqual(build_order(self.state), ["first", "second"])
         # 反过来插入也要保持插入序，证明不是靠 id 排序
         self.state.units.clear()
-        self.state.cell_tags.clear()
         self.add("zeta", 5, "a")
         self.add("alpha", 5, "b")
         self.assertEqual(build_order(self.state), ["zeta", "alpha"])

@@ -158,25 +158,6 @@ class TestState(BaseCase):
         self.assertIsNone(state.unit_at("a"))
         state.validate()  # 不应抛错
 
-    def test_11_cell_tags(self) -> None:
-        state = self.new_state()
-        state.add_cell_tag("d", TagRef("flame_field", {"per_turn": 5}, duration=2))
-        self.assertTrue(state.has_cell_tag("d", "flame_field"))
-        self.assertEqual(state.cell_tags_of("d")[0].params["per_turn"], 5)
-
-        state.add_cell_tag("d", TagRef("flame_field", {"per_turn": 5}, duration=4))
-        self.assertEqual(len(state.cell_tags_of("d")), 1)
-        self.assertEqual(state.cell_tags_of("d")[0].stacks, 2)
-        self.assertEqual(state.cell_tags_of("d")[0].duration, 4, "时限取长者，所以是 4 不是 2")
-
-        # 时限已被合并成 4，要走 4 次回合才到期
-        self.assertEqual(state.tick_cell_tags(), {})  # 4 -> 3
-        self.assertEqual(state.tick_cell_tags(), {})  # 3 -> 2
-        self.assertEqual(state.tick_cell_tags(), {})  # 2 -> 1
-        self.assertEqual(state.tick_cell_tags(), {"d": ["flame_field"]})  # 1 -> 0
-        self.assertEqual(state.cell_tags_of("d"), [])
-        self.assertNotIn("d", state.cell_tags, "空列表要清掉，别留空壳")
-
     def test_12_dict_round_trip(self) -> None:
         state = self.new_state()
         u1 = self.new_unit("u1", side="red")
@@ -186,7 +167,6 @@ class TestState(BaseCase):
         u1.add_damage("physical", 24)
         u1.add_damage("poison", 3)
         u2.add_resist(-10)
-        state.add_cell_tag("d", TagRef("flame_field", {"per_turn": 5}, duration=2))
         state.round_no = 3
         state.active_unit_id = "u1"
 
@@ -198,7 +178,6 @@ class TestState(BaseCase):
         state = self.new_state()
         state.place(self.new_unit("u1", side="red"), "c")
         state.units["u1"].add_damage("physical", 12)
-        state.add_cell_tag("c", TagRef("flame_field", {"per_turn": 5}, duration=2))
 
         path = ROOT / "save" / "_test_save.json"
         try:
@@ -207,7 +186,6 @@ class TestState(BaseCase):
             back = GameState.load(path)
             self.assertEqual(back.units["u1"].name, "骷髅兵", "中文不能丢")
             self.assertEqual(back.units["u1"].damage_of("physical"), 12)
-            self.assertTrue(back.has_cell_tag("c", "flame_field"))
             self.assertEqual(back.to_dict(), state.to_dict())
         finally:
             if path.exists():

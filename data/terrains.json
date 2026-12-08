@@ -3,25 +3,25 @@
     {
       "id": "grass",
       "label": "草地",
-      "tags": ["flammable"],
+      "tags": [],
       "weight": 4
     },
     {
       "id": "river",
       "label": "河流",
-      "tags": ["torrent"],
+      "tags": [],
       "weight": 3
     },
     {
       "id": "swamp",
       "label": "沼泽",
-      "tags": ["mud"],
+      "tags": [],
       "weight": 1
     },
     {
       "id": "hill",
       "label": "山地",
-      "tags": ["rough"],
+      "tags": [],
       "weight": 3
     },
     {
@@ -39,25 +39,25 @@
     {
       "id": "snow",
       "label": "雪原",
-      "tags": ["snowdrift"],
+      "tags": [],
       "weight": 2
     },
     {
       "id": "sand",
       "label": "沙漠",
-      "tags": ["sinking"],
+      "tags": [],
       "weight": 2
     },
     {
       "id": "lava",
       "label": "熔岩",
-      "tags": ["lava_flow"],
+      "tags": [],
       "weight": 0
     },
     {
       "id": "ruins",
       "label": "废墟",
-      "tags": ["rubble"],
+      "tags": [],
       "weight": 2
     }
   ]

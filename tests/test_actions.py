@@ -226,96 +226,6 @@ class TestTagDuration(ActionCase):
             self.state.units["e1"].tags["wet"].duration, "显式写 null 就是不限时"
         )
 
-    def test_03_cell_tag_falls_back_to_default(self) -> None:
-        # burning_ground.json 的 duration_default 是 2
-        skill = self.probe([{"op": "cell_tag_add", "tag": "burning_ground"}])
-        self.assertTrue(actions.use_skill(self.state, "u1", skill, "b", book=self.book))
-        refs = self.state.cell_tags_of("b")
-        self.assertEqual(len(refs), 1)
-        self.assertEqual(refs[0].duration, 2)
-
-
-class TestCellReactions(ActionCase):
-    """地块反应：命中之后加/减地块标签；`when` 列表 = 全部满足。"""
-
-    def setUp(self) -> None:
-        super().setUp()
-        self.book = load_tags(TAG_DIR)
-        self.flame = self.skills["flame_bolt"]
-        # 这一组测的是"地块反应"，与生死无关。D10 之后 flame_bolt 会掷斩杀判定，
-        # 目标一旦被打死，第二次施法就报"目标类型不符"——把抗性拉满让它永远不死。
-        self.state.units["e1"].resist = Stat(1000.0)
-
-    def cast(self, cell: str = "b"):
-        return actions.use_skill(self.state, "u1", self.flame, cell, book=self.book)
-
-    def test_01_fire_on_flammable_starts_burning(self) -> None:
-        self.state.add_cell_tag("b", TagRef(id="flammable"))
-        self.assertTrue(self.cast())
-        self.assertTrue(self.state.has_cell_tag("b", "burning_ground"))
-
-    def test_02_second_fire_upgrades_to_flame_field(self) -> None:
-        self.state.add_cell_tag("b", TagRef(id="flammable"))
-        self.assertTrue(self.cast())
-        self.assertTrue(self.state.has_cell_tag("b", "burning_ground"))
-
-        self.state.units["u1"].ap = 5
-        self.assertTrue(self.cast())
-        self.assertFalse(
-            self.state.has_cell_tag("b", "burning_ground"), "燃烧地表被反应移除了"
-        )
-        self.assertTrue(self.state.has_cell_tag("b", "flame_field"), "升级成火海")
-
-        removed = [
-            e.detail["tag"]
-            for e in self.state.journal
-            if e.op == "cell_tag_remove" and e.detail.get("removed")
-        ]
-        self.assertIn("flammable", removed, "第一次着火就该把易燃物烧掉（v0.9 的选择）")
-        self.assertIn("burning_ground", removed, "第二次打火把燃烧地表换成火海")
-
-    def test_03_when_list_means_and(self) -> None:
-        book = load_tags(TAG_DIR)
-        book.add(
-            TagDef(
-                id="oil",
-                label="油污",
-                scope="cell",
-                reactions=[
-                    {
-                        "when": [{"damage_type": "fire"}, {"cell_has": "flammable"}],
-                        "effects": [{"op": "cell_tag_add", "tag": "flame_field"}],
-                    }
-                ],
-            )
-        )
-        self.state.add_cell_tag("b", TagRef(id="oil"))
-        self.assertTrue(actions.use_skill(self.state, "u1", self.flame, "b", book=book))
-        self.assertFalse(
-            self.state.has_cell_tag("b", "flame_field"), "本格没有易燃物，两个条件不都成立"
-        )
-
-        self.state.add_cell_tag("b", TagRef(id="flammable"))
-        self.state.units["u1"].ap = 5
-        self.assertTrue(actions.use_skill(self.state, "u1", self.flame, "b", book=book))
-        self.assertTrue(self.state.has_cell_tag("b", "flame_field"), "两个条件都满足才触发")
-
-    def test_04_remove_missing_tag_is_logged_not_crash(self) -> None:
-        skill = Skill(
-            id="brush_away",
-            name="清场",
-            ap_cost=1,
-            target_kinds=["other"],
-            range=1,
-            effects=[{"op": "cell_tag_remove", "tag": "burning_ground"}],
-        )
-        result = actions.use_skill(self.state, "u1", skill, "b")
-        self.assertTrue(result, result.reason)
-        entry = [e for e in self.state.journal if e.op == "cell_tag_remove"][-1]
-        self.assertFalse(entry.detail["removed"])
-        self.assertIn("本来就不在", entry.note)
-
-
 class TestUseSkill(ActionCase):
     def test_04_strike_applies_damage(self) -> None:
         before = self.journal_len()
@@ -365,34 +275,6 @@ class TestUseSkill(ActionCase):
         self.assertIn("roll", checks[0].detail)
         self.assertIn("incapacitated", checks[0].detail)
         self.assertIn("失能概率", checks[0].note)
-
-    def test_08_cell_tags_on_adjacent(self) -> None:
-        ground = Skill(
-            id="fire_field",
-            name="火海",
-            ap_cost=1,
-            target_kinds=["empty"],
-            range=1,
-            effects=[
-                {
-                    "op": "cell_tag_add",
-                    "selector": "adjacent",
-                    "tag": "flame_field",
-                    "duration": 2,
-                    "params": {"per_turn": 5},
-                }
-            ],
-        )
-        result = actions.use_skill(self.state, "u1", ground, "c")
-        self.assertTrue(result, result.reason)
-        # a 的相邻格是 b、c
-        self.assertTrue(self.state.has_cell_tag("b", "flame_field"))
-        self.assertTrue(self.state.has_cell_tag("c", "flame_field"))
-        self.assertFalse(self.state.has_cell_tag("a", "flame_field"))
-        added = [e for e in self.state.journal if e.op == "cell_tag_add"]
-        self.assertEqual(len(added), 2, "每格一条日志")
-        self.assertEqual(added[0].before, 0)
-        self.assertEqual(added[0].after, 1)
 
     def test_09_unknown_op_raises(self) -> None:
         broken = Skill(

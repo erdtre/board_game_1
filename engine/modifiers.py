@@ -119,11 +119,14 @@ def condition_matches(ctx: "EffectContext", when: Any, effect: dict[str, Any]) -
     if key == "target_has":
         return ctx.target_unit is not None and ctx.target_unit.has_tag(expected)
     if key == "cell_has":
-        # 这一格身上已经有某个**地块**标签（不是角色标签）。地块变化规则靠它做条件。
-        return ctx.state.has_cell_tag(ctx.target_cell, expected)
+        # 2026-12-08：地块标签（state.cell_tags）整套删除。写这个条件的数据
+        # 要改成"该格有没有带某个标签的地块单位"——这里先显式报错，别静默失效。
+        raise ModifierError(
+            "cell_has 条件已废弃（地块标签删除）；请改用地块单位 + on_death 表达"
+        )
     raise ModifierError(
         f"未知的 when 条件 {key!r}"
-        "（支持 skill_tag / damage_type / caster_has / target_has / cell_has）"
+        "（支持 skill_tag / damage_type / caster_has / target_has）"
     )
 
 

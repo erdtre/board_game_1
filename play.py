@@ -142,6 +142,15 @@ class Game:
             out.append(piece)
         return "、".join(out)
 
+    def tiles_text(self, cell_id: str) -> str:
+        """这一格上站着哪些地块单位（2026-12-08：取代原来的"地块标签"列）。"""
+        names = [
+            (u.name or u.template_id)
+            for u in self.state.units.values()
+            if u.standing and u.kind == "zone" and u.cell == cell_id
+        ]
+        return "、".join(names) if names else "-"
+
     def movable_cells(self, unit) -> list[str]:
         cost = actions.move_cost(unit, self.book)
         if unit.ap < cost:
@@ -166,7 +175,7 @@ class Game:
             if len(shown) < len(state.board):
                 note = f"   视野：{focus} 周围 3 步（{len(shown)}/{len(state.board)} 格）"
 
-        rows = [("格", "地形", "单位", "相邻格", "地块标签")]
+        rows = [("格", "地形", "单位", "相邻格", "地块")]
         for cell in shown:
             unit = state.unit_at(cell.id)
             who = f"{(unit.name or unit.id)}[{unit.ap:g}AP]" if unit else "-"
@@ -176,7 +185,7 @@ class Game:
                     cell.terrain_type or "-",
                     who,
                     " ".join(cell.neighbors),
-                    self.tags_text(state.cell_tags.get(cell.id, [])),
+                    self.tiles_text(cell.id),
                 )
             )
         widths = [max(_width(r[i]) for r in rows) for i in range(len(rows[0]))]

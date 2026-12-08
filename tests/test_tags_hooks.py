@@ -1,4 +1,4 @@
-"""tags.py + hooks.py 的验收测试（P5-a，12 条）。
+﻿"""tags.py + hooks.py 的验收测试（P5-a，12 条）。
 
 运行：
     cd code/board-game
@@ -41,7 +41,7 @@ class TestTagLoading(TagCase):
     def test_01_load_tags(self) -> None:
         # 只断言"包含"：data/tags/ 会持续增加标签（fire、ranged 之类只是显示名）
         self.assertTrue(
-            {"execution", "flame_field", "poisoned", "undead"} <= set(self.book.ids()),
+            {"execution", "burning", "poisoned", "undead"} <= set(self.book.ids()),
             f"缺少基础标签：{self.book.ids()}",
         )
         poison = self.book.require("poisoned")
@@ -104,29 +104,6 @@ class TestHooks(TagCase):
         end_turn(self.state, self.book)
         self.assertFalse(unit.has_tag("poisoned"), "duration=1 在回合结束时到期")
 
-    def test_07_cell_tag_hurts_occupant(self) -> None:
-        unit = self.add(cell="a")
-        self.state.add_cell_tag("a", TagRef("flame_field", duration=2))
-        begin_round(self.state)
-        begin_turn(self.state, self.book)
-        self.assertEqual(unit.damage_of("fire"), 5)
-
-    def test_08_own_tags_before_cell_tags(self) -> None:
-        unit = self.add(cell="a")
-        unit.add_tag(TagRef("poisoned", duration=3))
-        self.state.add_cell_tag("a", TagRef("flame_field", duration=2))
-        begin_round(self.state)
-        begin_turn(self.state, self.book)
-        self.assertEqual(unit.damage_of("poison"), 3)
-        self.assertEqual(unit.damage_of("fire"), 5)
-
-        types = [
-            e.detail.get("type")
-            for e in self.state.journal
-            if e.op == "damage_add"
-        ]
-        self.assertEqual(types, ["poison", "fire"], "自身标签必须先于地块标签结算")
-
     def test_09_no_book_means_no_hooks(self) -> None:
         unit = self.add()
         unit.add_tag(TagRef("poisoned", duration=3))
@@ -155,20 +132,6 @@ class TestHooks(TagCase):
 
 
 class TestRoundEnd(TagCase):
-    def test_12_end_round_ticks_cell_tags_once(self) -> None:
-        self.add()
-        self.state.add_cell_tag("a", TagRef("flame_field", duration=2))
-        begin_round(self.state)
-        begin_turn(self.state, self.book)
-        end_turn(self.state, self.book)
-        self.assertTrue(is_round_over(self.state))
-
-        self.assertEqual(end_round(self.state), {})
-        self.assertEqual(self.state.cell_tags_of("a")[0].duration, 1)
-        # 重复收尾不能再扣
-        self.assertEqual(end_round(self.state), {})
-        self.assertEqual(self.state.cell_tags_of("a")[0].duration, 1, "重复调用不能多扣一次")
-
     def test_13_end_round_before_finish_raises(self) -> None:
         self.add()
         self.add("u2", "b")

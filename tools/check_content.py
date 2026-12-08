@@ -88,8 +88,6 @@ OP_SCHEMA: dict[str, dict[str, tuple[str, ...]]] = {
     "stat_modifier": {"req": ("stat", "value"), "opt": ("kind", "duration", "id")},
     "tag_add": {"req": ("tag",), "opt": ("duration", "stacks", "refresh", "params")},
     "tag_remove": {"req": ("tag",), "opt": ()},
-    "cell_tag_add": {"req": ("tag",), "opt": ("selector", "duration", "stacks", "params")},
-    "cell_tag_remove": {"req": ("tag",), "opt": ("selector",)},
     "grant_skill": {"req": ("skill_id",), "opt": ()},
     "death_check": {"req": ("rule",), "opt": ()},
     "log": {"req": (), "opt": ("text",)},
@@ -288,16 +286,6 @@ def check_effect_list(
                 )
         elif op in ("tag_add", "tag_remove"):
             _check_tag_ref(rep, loc, eff.get("tag"), tags, usage, want=("unit", "both"))
-        elif op in ("cell_tag_add", "cell_tag_remove"):
-            _check_tag_ref(rep, loc, eff.get("tag"), tags, usage, want=("cell", "both"))
-            selector = eff.get("selector", "target_cell")
-            if not isinstance(selector, str) or not _selector_ok(selector):
-                rep.err(
-                    "E-SELECTOR",
-                    loc,
-                    f"地块选择器 {selector!r} 非法"
-                    "（支持 target_cell / self_cell / adjacent / range:n）",
-                )
         elif op == "grant_skill":
             skill_id = eff.get("skill_id")
             if isinstance(skill_id, str) and skill_id not in skills:

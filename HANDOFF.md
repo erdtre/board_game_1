@@ -6,8 +6,8 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**283 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
-- 规模：143 个受版本管理的文件｜技能 13｜标签 49｜单位模板 16｜地图 3｜场景 3
+- 测试：**266 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 规模：143 个受版本管理的文件｜技能 13｜标签 36｜单位模板 16｜地图 3｜场景 3
 
 ---
 
@@ -533,16 +533,27 @@ python -B tools/check_content.py                    # 数据体检
 | 4 | `check_content` 校验 `cell.tiles`（模板存在且 `kind=="zone"`） |
 | 5 | `tests/test_terrain_tiles.py`（7 条：生成、半径、多地块同格、重叠合并、不相邻分开、传递合并、整片一个行动槽） |
 
-还没做（下一步）：
+**2026-12-08 第二轮（用户逐条拍板：删 1、删 2、3 等会、4 等大版本、5 做顺序条）**：
+
+| # | 事项 | 状态 |
+|---|---|---|
+| 1 | 删 13 个格子标签 | ✅ 已删（`data/tags/` 从 49 → **36**） |
+| 2 | 删 `state.cell_tags` / `tick_cell_tags` / `hooks.run_cell_hooks` / `run_cell_expire` / `end_round` 的地块倒计时 / 两个 `cell_tag_*` op | ✅ 已删；`cell_has` 条件改成**显式报错**（写它的数据不会被静默忽略） |
+| 3 | 反应链 9 条改写成 `on_death` | ⏸ **等会**（用户明确押后） |
+| 4 | 存档版本 → 3 | ⏸ 等最终大版本一起重做 |
+| 5 | 顺序条里的地形画成窄色块、不写全名 | ✅ `view.draw_turn_strip()` + `terrain_color()`（按模板 id 认色） |
+
+顺带处理：`data/terrains.json` 里的 tag 列表**全部清空**（地形类型只剩展示用，地块改由 `cell.tiles` 表达）。
+⚠️ `tools/gen_map.py` 仍然按 terrains 的 tags 写 `cell.tags`，生成出来的图要用时得改成写 `tiles`。
+
+**还没做（下一步）**：
 
 | # | 事项 | 影响 |
 |---|---|---|
-| 1 | **删 13 个格子标签** | `test_actions` 地块反应约 10 条、`test_tags_hooks` 约 5 条、`test_shield_heal` 6 条要重写 |
-| 2 | 删 `state.cell_tags` / `tick_cell_tags` / `hooks.run_cell_hooks` / `run_cell_expire` / `end_round` 的地块倒计时 | `state.py` / `hooks.py` / `turn.py` / `end_round` |
-| 3 | `cell_tag_add/remove` op → `summon/despawn`；`cell_has` 条件 → "该格有没有带这个标签的地块单位" | `effects.py` / `modifiers.py` |
-| 4 | 反应链 9 条改写成 `on_death`（油污→着火地面 等） | 数据 |
-| 5 | 存档版本 → 3（`cell_tags` 消失） | `state.py` |
-| 6 | 两个界面：行动顺序条会被 14 个地块单位刷屏、"地块标签"列要改成地块单位 | `play.py` / `view.py` |
+| 1 | 反应链改写成 `on_death`（油污→着火地面、易碎→难行 等） | 数据；`_collect_reactions` 目前能读**地块单位身上的标签**，通道已留好 |
+| 2 | `tools/gen_map.py` 写 `tiles` 而不是 `tags` | 工具 |
+| 3 | 存档版本 → 3（`cell_tags` 已从存档消失） | `state.py` |
+| 4 | `rubble_tile`（半径 1.0）和 `rough_tile`（0.5）其实是同一种东西，可合并 | 数据 |
 
 
 后果：地形伤害从"角色回合开始"移到"地块自己的回合"（这是"地块是单位"的必然结果）。

@@ -73,12 +73,6 @@ def build_state(cfg: dict[str, Any], root: str | Path) -> GameState:
 
     state = GameState(board=board, factions=factions)
 
-    # 地图上写的"地块固有标签"（旧写法，泥泞、激流…）灌进状态。
-    # 2026-12-08 起新地图改用 `cell.tiles`（地块单位），这里只为兼容老图保留。
-    for cell in board:
-        for tag_id in cell.tags:
-            state.add_cell_tag(cell.id, TagRef(id=tag_id))
-
     seen: set[str] = set()
     for i, spec in enumerate(cfg.get("units", [])):
         for key in ("template", "id", "cell"):

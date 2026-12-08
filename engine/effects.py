@@ -164,11 +164,6 @@ def _require_param(params: dict[str, Any], key: str, op_name: str) -> Any:
     return value
 
 
-def _cell_tag_stacks(state: GameState, cell_id: str, tag_id: str) -> int:
-    for tag in state.cell_tags.get(cell_id, []):
-        if tag.id == tag_id:
-            return tag.stacks
-    return 0
 
 
 def _resolve_cells(ctx: EffectContext, selector: str) -> list[str]:
@@ -484,86 +479,6 @@ def _tag_remove(ctx: EffectContext, params: dict[str, Any]) -> None:
     )
 
 
-@register_op("cell_tag_add")
-def _cell_tag_add(ctx: EffectContext, params: dict[str, Any]) -> None:
-    tag_id = _require_param(params, "tag", "cell_tag_add")
-    selector = params.get("selector", "target_cell")
-    cells = _resolve_cells(ctx, selector)
-    if not cells:
-        ctx.log(
-            kind=KIND_SYSTEM,
-            actor=ctx.caster_name,
-            action=ctx.skill_name,
-            target=ctx.target_cell,
-            op="cell_tag_add",
-            note=f"选择器 {selector} 没有选中任何格",
-        )
-        return
-    for cell_id in cells:
-        before = _cell_tag_stacks(ctx.state, cell_id, tag_id)
-        ctx.state.add_cell_tag(
-            cell_id,
-            TagRef(
-                id=tag_id,
-                params=dict(params.get("params", {})),
-                duration=_duration_of(ctx, params, tag_id),
-                stacks=int(params.get("stacks", 1)),
-            ),
-        )
-        after = _cell_tag_stacks(ctx.state, cell_id, tag_id)
-        ctx.log(
-            kind=KIND_EFFECT,
-            actor=ctx.caster_name,
-            action=ctx.skill_name,
-            target=cell_id,
-            op="cell_tag_add",
-            before=before,
-            after=after,
-            note=f"地块标签 {tag_id}（层数）",
-            tag=tag_id,
-            selector=selector,
-        )
-
-
-@register_op("cell_tag_remove")
-def _cell_tag_remove(ctx: EffectContext, params: dict[str, Any]) -> None:
-    """移除地块标签。和 `cell_tag_add` 对称，是"地块反应"的另一半。
-
-    地块的变化规则因此可以写成：**命中条件 → 加/减哪块地上的哪个标签**。
-    例：燃烧地表再被火焰打中 → 移除自己、换成火海（data/tags/burning_ground.json）。
-    """
-    tag_id = _require_param(params, "tag", "cell_tag_remove")
-    selector = params.get("selector", "target_cell")
-    cells = _resolve_cells(ctx, selector)
-    if not cells:
-        ctx.log(
-            kind=KIND_SYSTEM,
-            actor=ctx.caster_name,
-            action=ctx.skill_name,
-            target=ctx.target_cell,
-            op="cell_tag_remove",
-            note=f"选择器 {selector} 没有选中任何格",
-        )
-        return
-    for cell_id in cells:
-        before = _cell_tag_stacks(ctx.state, cell_id, tag_id)
-        removed = ctx.state.remove_cell_tag(cell_id, tag_id)
-        after = _cell_tag_stacks(ctx.state, cell_id, tag_id)
-        ctx.log(
-            kind=KIND_EFFECT,
-            actor=ctx.caster_name,
-            action=ctx.skill_name,
-            target=cell_id,
-            op="cell_tag_remove",
-            before=before,
-            after=after,
-            note=(f"地块标签 {tag_id} 被移除" if removed else f"地块标签 {tag_id} 本来就不在"),
-            tag=tag_id,
-            selector=selector,
-            removed=removed,
-        )
-
-
 @register_op("grant_skill")
 def _grant_skill(ctx: EffectContext, params: dict[str, Any]) -> None:
     unit = _require_unit(ctx, "grant_skill")
@@ -843,7 +758,7 @@ def _log(ctx: EffectContext, params: dict[str, Any]) -> None:
 
 
 def _collect_reactions(ctx: "EffectContext") -> list[dict[str, Any]]:
-    """收集本次命中会"办事"的反应：**地块标签 + 目标角色标签**。
+    """收集本次命中会"办事"的反应：**目标角色 + 站着该格上的地块单位**。
 
     例：草地有「易燃物」，被火焰打中那一格就该着火；角色有「潮湿」，
     被火焰打中就该蒸发——两者走同一条通道，只是作用对象不同。
@@ -865,9 +780,15 @@ def _collect_reactions(ctx: "EffectContext") -> list[dict[str, Any]]:
                     {"tag": tag_def, "reaction": reaction, "fired": False, "source": source}
                 )
 
-    add_from(ctx.state.cell_tags.get(ctx.target_cell, []), "cell")
     if ctx.target_unit is not None:
         add_from(ctx.target_unit.tags.values(), "unit")
+    # 2026-12-08：`state.cell_tags` 已删除。地块是单位，所以"这一格有什么反应"
+    # 改成"这一格上有哪些地块单位、它们身上有哪些带 reactions 的标签"。
+    for other in ctx.state.units.values():
+        if not other.standing or getattr(other, "kind", "combatant") != "zone":
+            continue
+        if other.cell == ctx.target_cell:
+            add_from(other.tags.values(), "terrain")
     return entries
 
 
