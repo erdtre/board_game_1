@@ -36,6 +36,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from engine import actions  # noqa: E402
+from engine import ai  # noqa: E402
 from engine.factions import outcome  # noqa: E402
 from engine.geometry import unit_xy  # noqa: E402
 from engine.preview import skill_preview  # noqa: E402
@@ -101,6 +102,11 @@ class View:
         self.font = self._font(15)
         self.font_big = self._font(19)
         self.font_small = self._font(12)
+
+        # 开局第一个行动者可能就是 AI：先让它走完，别让玩家以为轮到自己了
+        self.run_ai_turns()
+        active = self.active()
+        self.selected = active.id if active is not None else None
 
     # ---------- 工具 ----------
 
@@ -236,12 +242,35 @@ class View:
         if nxt is None and is_round_over(self.state):
             begin_round(self.state, rng=random.Random(), book=self.book)
             begin_turn(self.state, self.book)
-            nxt = self.active()
+        self.run_ai_turns()
+        nxt = self.active()
         self.selected = nxt.id if nxt is not None else None
         self.mode = "move"
         self.trail.clear()
         if nxt is not None:
             self.say(f"轮到 {nxt.name or nxt.id}")
+
+    def run_ai_turns(self) -> None:
+        """把连续的非玩家回合自动走完，直到轮到 red。
+
+        规则全在 `engine/ai.py`，这里只负责推进回合和显示——文本界面
+        `play.py` 用的是同一个 `take_turn`，两边不会有两套 AI。
+        """
+        for _ in range(len(self.state.turn_order) + 1):
+            unit = self.active()
+            if unit is None or not ai.is_ai_controlled(unit):
+                return
+            lines = ai.take_turn(
+                self.state, unit, self.skills, self.book, rng=random.Random()
+            )
+            for line in lines:
+                print(line)
+                self.say(line)
+            end_turn(self.state, self.book)
+            nxt = begin_turn(self.state, self.book)
+            if nxt is None and is_round_over(self.state):
+                begin_round(self.state, rng=random.Random(), book=self.book)
+                begin_turn(self.state, self.book)
 
     def inspect_next(self) -> None:
         units = [

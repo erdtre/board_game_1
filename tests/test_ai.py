@@ -1,0 +1,169 @@
+r"""ai.py 的验收测试：敌我规则、选招、走位、越权调用。
+
+跑：
+    cd E:\Games\board-game
+    python -B -m unittest discover -s tests -t . -q
+"""
+
+import random
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from engine import ai  # noqa: E402
+from engine.board import load_board  # noqa: E402
+from engine.skill import load_skills  # noqa: E402
+from engine.state import GameState  # noqa: E402
+from engine.unit import Unit, load_template  # noqa: E402
+
+MAP_FILE = ROOT / "data" / "maps" / "test_map.json"
+TPL_FILE = ROOT / "data" / "units" / "skeleton.json"
+ZONE_FILE = ROOT / "data" / "units" / "mud_field.json"
+SKILL_DIR = ROOT / "data" / "skills"
+
+
+class AiCase(unittest.TestCase):
+    """棋盘：a(0.5,0.3) b(1.5,0.3) c(0.5,1.0) d(1.5,1.0) e(2.6,0.65) f(2.6,1.5)，
+
+    a–b 相邻且相距 1.0 米；a–e 隔 3 格（"格"闸门打得开、米数闸门也能开）。
+    """
+
+    def setUp(self) -> None:
+        self.board = load_board(MAP_FILE)
+        self.tpl = load_template(TPL_FILE)
+        self.skills = load_skills(SKILL_DIR)
+        self.state = GameState(board=self.board)
+        self.state.round_no = 1
+        self.u1 = self.add("u1", "a", "red")
+
+    def add(self, uid: str, cell: str, side: str) -> Unit:
+        unit = Unit.from_template(self.tpl, uid, side=side, cell=cell)
+        self.state.place(unit, cell)
+        return unit
+
+    def add_zone(self, zid: str, cell: str) -> Unit:
+        tpl = load_template(ZONE_FILE)
+        unit = Unit.from_template(tpl, zid, side="neutral", cell=cell)
+        self.state.place(unit, cell)
+        return unit
+
+
+class TestOwnership(AiCase):
+    def test_01_player_side_is_not_ai(self) -> None:
+        self.assertFalse(ai.is_ai_controlled(self.u1))
+
+    def test_02_other_sides_are_ai(self) -> None:
+        self.assertTrue(ai.is_ai_controlled(self.add("b1", "b", "blue")))
+        self.assertTrue(ai.is_ai_controlled(self.add("g1", "c", "green")))
+
+    def test_03_zone_is_never_ai(self) -> None:
+        self.assertFalse(ai.is_ai_controlled(self.add_zone("z1", "b")))
+
+
+class TestHostility(AiCase):
+    def test_01_different_side_is_hostile(self) -> None:
+        self.add("b1", "b", "blue")
+        self.add("g1", "c", "green")
+        ids = {u.id for u in ai.enemies_of(self.state, self.u1)}
+        self.assertEqual(ids, {"b1", "g1"})
+
+    def test_02_same_side_is_not_hostile(self) -> None:
+        self.add("u2", "b", "red")
+        self.assertEqual(ai.enemies_of(self.state, self.u1), [])
+
+    def test_03_neutral_is_ignored(self) -> None:
+        self.add_zone("z1", "b")
+        self.assertEqual(ai.enemies_of(self.state, self.u1), [])
+
+    def test_04_green_fights_red_and_blue(self) -> None:
+        # 三方混战：green 眼里 red 和 blue 都是敌人
+        self.add("b1", "b", "blue")
+        g1 = self.add("g1", "c", "green")
+        ids = {u.id for u in ai.enemies_of(self.state, g1)}
+        self.assertEqual(ids, {"u1", "b1"})
+
+    def test_05_nearest_enemy_by_meters(self) -> None:
+        self.add("e_far", "e", "blue")
+        near = self.add("e_near", "b", "blue")
+        self.assertIs(ai.nearest_enemy(self.state, self.u1), near)
+
+
+class TestPickShot(AiCase):
+    def test_01_picks_skill_when_in_range(self) -> None:
+        self.add("b1", "b", "blue")
+        shot = ai.pick_shot(self.state, self.u1, self.skills)
+        self.assertIsNotNone(shot)
+        self.assertEqual(shot.skill.id, "execution_strike")
+        self.assertAlmostEqual(shot.damage, 15.0, places=2)
+
+    def test_02_none_when_cell_gate_blocks(self) -> None:
+        # e 离 a 只有 2.1 米，但隔 3 格 → 射程的"格"闸门过不去（D8）
+        self.add("b1", "e", "blue")
+        self.assertIsNone(ai.pick_shot(self.state, self.u1, self.skills))
+
+    def test_03_none_when_no_enemy(self) -> None:
+        self.add_zone("z1", "b")
+        self.assertIsNone(ai.pick_shot(self.state, self.u1, self.skills))
+
+    def test_04_ignores_undamaging_skill(self) -> None:
+        self.u1.skill_ids = ["self_mend"]
+        self.add("b1", "b", "blue")
+        self.assertIsNone(ai.pick_shot(self.state, self.u1, self.skills))
+
+
+class TestTakeTurn(AiCase):
+    def setUp(self) -> None:
+        super().setUp()
+        self.aiu = self.add("b1", "b", "blue")  # 敌人：u1（red，在 a）
+
+    def test_01_attacks_enemy_in_range(self) -> None:
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(7))
+        self.assertTrue(lines)
+        self.assertIn("断魂一击", lines[0])
+        # 打死与否由斩杀判定决定，但伤害/离场至少发生了一样
+        self.assertTrue(self.u1.total_damage(None) > 0 or not self.u1.standing)
+        self.assertLess(self.aiu.ap, 5, "出手要扣行动力")
+
+    def test_02_moves_closer_when_out_of_range(self) -> None:
+        self.state.move_unit("u1", "f")
+        before = ai.gap_m(self.state, self.aiu, self.u1)
+        ap_before = self.aiu.ap
+        ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(7))
+        after = ai.gap_m(self.state, self.aiu, self.u1)
+        self.assertLess(after, before, "应该往敌人方向走")
+        self.assertLess(self.aiu.ap, ap_before, "走路要扣行动力")
+
+    def test_03_says_why_it_cannot_shoot(self) -> None:
+        # 米数够了（0.9 米），但目标隔了好几格 → 打不出去，必须说出来
+        self.state.move_unit("u1", "e")
+        self.aiu.pos = (1.7, 0.65)  # 连续坐标贴着 e，但 cell 还是 b
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(7))
+        self.assertTrue(any("格" in line for line in lines), lines)
+
+    def test_04_no_enemy_stands_still(self) -> None:
+        state = GameState(board=self.board)
+        tpl = load_template(TPL_FILE)
+        solo = Unit.from_template(tpl, "b9", side="blue", cell="b")
+        state.place(solo, "b")
+        lines = ai.take_turn(state, solo, self.skills)
+        self.assertTrue(any("没看到敌人" in line for line in lines), lines)
+        self.assertEqual(solo.pos, None)
+        self.assertEqual(solo.ap, solo.ap_max.value)
+
+    def test_05_refuses_player_unit(self) -> None:
+        with self.assertRaises(ValueError):
+            ai.take_turn(self.state, self.u1, self.skills)
+
+    def test_06_never_exceeds_two_actions(self) -> None:
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(7))
+        self.assertLessEqual(len(lines), 2)
+        # 出手 2 次 × 2AP = 4，最多花 4 点；不该出现"打三下"
+        self.assertGreaterEqual(self.aiu.ap, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

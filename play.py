@@ -27,6 +27,7 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 from engine import actions  # noqa: E402
+from engine import ai  # noqa: E402
 from engine.checks import death_probability  # noqa: E402
 from engine.factions import outcome  # noqa: E402
 from engine.geometry import distance, meters  # noqa: E402
@@ -63,6 +64,9 @@ HELP = """
   r            本轮走完后，开始下一轮
   z            撤销上一步
   q            退出
+
+红方（red）由你操作；蓝、绿、中立单位不归你管——
+蓝/绿单位的回合由 AI 自动走，走完才轮到你输入。
 """
 
 
@@ -361,6 +365,33 @@ class Game:
         begin_turn(self.state, self.book)
         self.flush_log()
 
+    # ---------- 人机单位 ----------
+
+    def run_ai(self) -> None:
+        """把连续的非玩家回合跑完，直到轮到 red 或本轮结束。
+
+        为什么放在界面层：`engine/ai.py` 只负责"动这个单位一个回合"，
+        推进回合仍然是 `end_turn` / `begin_turn`——日志、撤销、轮次结算
+        一条都不变。AI 的动作**不进 history**：撤销是给玩家用的，
+        应该退回玩家上一个动作，而不是退掉 AI 的一步走位。
+        """
+        for _ in range(len(self.state.turn_order) + 1):
+            unit = current_unit(self.state)
+            if unit is None or not ai.is_ai_controlled(unit):
+                return
+            print(f"\n-- AI：{unit.name or unit.id}（{unit.side}）行动 --")
+            for line in ai.take_turn(
+                self.state, unit, self.skills, self.book, rng=random.Random()
+            ):
+                print(f"   {line}")
+            self.flush_log()
+            nxt = end_turn(self.state, self.book)
+            if nxt is not None:
+                begin_turn(self.state, self.book)
+            if current_unit(self.state) is None and is_round_over(self.state):
+                print("本轮结束。输入 r 开始下一轮。")
+                return
+
     def do_undo(self) -> None:
         previous = self.history.undo(self.state)
         if previous is None:
@@ -385,6 +416,7 @@ def main() -> None:
     game.flush_log()
 
     while True:
+        game.run_ai()          # 非玩家阵营先自己走完，再交给玩家
         game.show_board()
         game.show_units()
         game.show_active()
