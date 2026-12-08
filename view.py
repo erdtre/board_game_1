@@ -1,4 +1,4 @@
-﻿"""图形界面 —— 在 24×24 米场地上自由走位。
+"""图形界面 —— 在 24×24 米场地上自由走位。
 
 用法
 ----
@@ -102,6 +102,7 @@ class View:
         # "move" 或技能 id。**点敌人之前必须明确选一样东西**，不再自动挑技能
         self.mode: str = "move"
         self.hover_pos: tuple[int, int] | None = None
+        self.hover_cost: tuple[float, float] | None = None   # (米, 行动力)
         self.trail: list[tuple[tuple[float, float], tuple[float, float]]] = []
         self.message = ""
         self.message_timer = 0
@@ -111,6 +112,7 @@ class View:
         width = int(24 * SCALE + MARGIN * 2 + PANEL)
         height = int(24 * SCALE + MARGIN * 2 + 96)
         self.screen = pygame.display.set_mode((width, height))
+        self.dpi_scale = self._detect_dpi_scale()
         self.clock = pygame.time.Clock()
         self.font = self._font(15)
         self.font_big = self._font(19)
@@ -138,6 +140,13 @@ class View:
         return ((pos[0] - MARGIN) / SCALE, (pos[1] - MARGIN) / SCALE)
 
     def unit_at_screen(self, pos, radius_px: float = 15):
+        """点选单位：取**最近**的那个。
+
+        以前返回字典里第一个命中的——两个单位挨着时，点中谁全看插入顺序，
+        和"点到哪个圆"的直觉不符。
+        """
+        best = None
+        best_gap = None
         for unit in self.state.units.values():
             if not unit.standing:
                 continue
@@ -147,9 +156,36 @@ class View:
             if xy is None:
                 continue
             sx, sy = self.to_screen(xy)
-            if math.hypot(pos[0] - sx, pos[1] - sy) <= radius_px:
-                return unit
-        return None
+            gap = math.hypot(pos[0] - sx, pos[1] - sy)
+            if gap <= radius_px and (best_gap is None or gap < best_gap):
+                best, best_gap = unit, gap
+        return best
+
+    # ---------- DPI ----------
+
+    def _detect_dpi_scale(self) -> float:
+        """窗口实际像素 / 逻辑画布。Windows 高 DPI 下这两个数不相等。
+
+        鼠标事件给的是**窗口坐标**，而绘制用的是逻辑画布坐标，
+        所以点击前要除掉这个倍数。等于 1.0 时什么都不做。
+        """
+        try:
+            win_w, win_h = pygame.display.get_window_size()
+        except Exception:      # pragma: no cover - 老版本 pygame
+            return 1.0
+        w, h = self.screen.get_size()
+        if not w or not h:
+            return 1.0
+        scale = win_w / w
+        if abs(win_h / h - scale) > 0.02:      # 两边不一致就别乱猜
+            return 1.0
+        return scale if scale > 1.001 else 1.0
+
+    def logical_pos(self, pos):
+        """窗口坐标 → 逻辑画布坐标（DPI 缩放下才有差别）。"""
+        if self.dpi_scale == 1.0:
+            return pos
+        return (int(pos[0] / self.dpi_scale), int(pos[1] / self.dpi_scale))
 
     def active(self):
         return current_unit(self.state)
@@ -406,15 +442,24 @@ class View:
             return
         cx, cy = self.to_screen(xy)
         radius = int(skill.reach * SCALE)
+        # 满伤边界：flat 比例之内不掉伤害，超过才开始衰减。
+        # 只画最大射程圈的话，玩家看不出"从哪里开始掉伤害"。
+        full_damage_m = skill.flat * skill.reach
         overlay = pygame.Surface(self.screen.get_size(), pygame.SRCALPHA)
         for i in range(6, 0, -1):
             pygame.draw.circle(overlay, (90, 150, 220, 10), (cx, cy), int(radius * i / 6))
         pygame.draw.circle(overlay, (120, 180, 240, 110), (cx, cy), radius, 2)
+        if full_damage_m > 0.01:
+            inner = int(full_damage_m * SCALE)
+            pygame.draw.circle(overlay, (150, 220, 170, 120), (cx, cy), inner, 1)
         self.screen.blit(overlay, (0, 0))
         label = self.font_small.render(
             f"{skill.name} 射程 {skill.reach:g}m", True, (150, 200, 245)
         )
         self.screen.blit(label, (cx + 8, cy - radius - 16))
+        if full_damage_m > 0.01:
+            tag = self.font_small.render(f"满伤 ≤{full_damage_m:.1f}m", True, (150, 220, 170))
+            self.screen.blit(tag, (cx + 8, cy - radius - 2))
 
     def draw_trail(self) -> None:
         for start, end in self.trail:
@@ -448,6 +493,10 @@ class View:
                     self.screen, ACCENT,
                     [(sx, sy - 30), (sx - 7, sy - 40), (sx + 7, sy - 40)],
                 )
+            elif self.selected == unit.id:
+                # Tab 查看中：画一圈细灰环，和"金圈=当前行动者"区分开，
+                # 免得玩家以为选中了就能替它行动
+                pygame.draw.circle(self.screen, DIM, (sx, sy), 17, 1)
             name = self.font_small.render(
                 unit.name or unit.id, True, TEXT if acting else DIM
             )
@@ -581,6 +630,7 @@ class View:
 
     def frame(self) -> None:
         self.result = outcome(self.state)
+        self.hover_cost = self._hover_move_cost()
         self.screen.fill(BG)
         self.draw_board()
         self.draw_zones()
@@ -589,7 +639,47 @@ class View:
         self.draw_units()
         self.draw_turn_strip()
         self.draw_panel()
+        self.draw_hover_hint()
         self.draw_result()
+
+    def _hover_move_cost(self) -> tuple[float, float] | None:
+        """悬停位置 → （米, 行动力）。只在本方回合、移动模式下算。"""
+        if self.hover_pos is None or self.mode != "move":
+            return None
+        unit = self.active()
+        if unit is None or not self.is_active(unit):
+            return None
+        here = unit_xy(self.state.board, unit)
+        if here is None:
+            return None
+        world = self.to_world(self.hover_pos)
+        gap = math.dist(here, world)
+        if gap < 1e-6:
+            return None
+        return (gap, gap * actions.move_cost(unit, self.book))
+
+    def draw_hover_hint(self) -> None:
+        """鼠标悬停时预告"这一步要花多少行动力"。
+
+        以前只有走完之后的报错（"行动力不足"），点下去才知道代价。
+        超出现有行动力时数字变红，提示别点。
+        """
+        info = self.hover_cost
+        if info is None or self.hover_pos is None:
+            return
+        gap, cost = info
+        unit = self.active()
+        enough = unit is not None and cost <= unit.ap
+        color = ACCENT if enough else DANGER
+        text = f"{gap:.2f} 米 → {cost:.1f} AP"
+        surf = self.font_small.render(text, True, color)
+        x = self.hover_pos[0] + 14
+        y = self.hover_pos[1] - 24
+        box = surf.get_rect(topleft=(x, y)).inflate(10, 6)
+        plate = pygame.Surface(box.size, pygame.SRCALPHA)
+        plate.fill((0, 0, 0, 175))
+        self.screen.blit(plate, box.topleft)
+        self.screen.blit(surf, (x, y))
 
     def draw_result(self) -> None:
         """胜负横幅。分出来之后不再接受操作，只认 ESC / 关窗口。"""
@@ -648,9 +738,10 @@ class View:
                         }[event.key]
                         self.nudge(*d)
                 elif event.type == pygame.MOUSEMOTION:
-                    self.hover_pos = event.pos
+                    self.hover_pos = self.logical_pos(event.pos)
                 elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
-                    hit = self.unit_at_screen(event.pos)
+                    pos = self.logical_pos(event.pos)
+                    hit = self.unit_at_screen(pos)
                     if hit is not None and self.is_active(hit):
                         self.selected = hit.id
                     elif hit is not None and self.current_skill() is not None:
@@ -659,7 +750,7 @@ class View:
                         self.selected = hit.id
                         self.say("只是查看 —— 现在不是它的回合")
                     else:
-                        self.try_move(self.to_world(event.pos))
+                        self.try_move(self.to_world(pos))
 
             self.frame()
             pygame.display.flip()
