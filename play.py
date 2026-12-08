@@ -51,6 +51,12 @@ if hasattr(sys.stdout, "reconfigure"):
 
 SIDE_LABEL = {"red": "红", "blue": "蓝", "green": "绿", "neutral": "中"}
 
+# 胜负文案：engine 只说 "win"/"lose"，怎么讲给人听是界面的事
+RESULT_TEXT = {
+    "win": "你赢了 —— 红方清场",
+    "lose": "你输了 —— 红方全灭",
+}
+
 HELP = """
 命令
   h            帮助
@@ -417,14 +423,15 @@ def main() -> None:
 
     while True:
         game.run_ai()          # 非玩家阵营先自己走完，再交给玩家
+        # 胜负要在"AI 走完"之后立刻判：红方可能就在这一段被打光，
+        # 不然会多播一轮 AI 互殴才提示结束
+        result = outcome(game.state)
         game.show_board()
         game.show_units()
-        game.show_active()
-
-        result = outcome(game.state)
         if result:
-            print(f"\n对局结束：{result}")
+            print(f"\n对局结束：{RESULT_TEXT[result]}")
             break
+        game.show_active()
 
         try:
             line = input("\n> ").strip()

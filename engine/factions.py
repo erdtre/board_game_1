@@ -7,14 +7,14 @@
    引擎不拦。
 2. **派系关系是固定的**，不随游戏变化。因此这里没有敌对矩阵：
    既然没有任何判定会用到它，留着就是死数据。
-3. **胜负 = 最后一个还有活人的参战派系**。不是"敌人死光就赢"——
-   两方互为敌人时结果一样，但三方以上时差别很大：
-   红死光之后，绿对蓝如果已经无敌可打，也不结束，继续打到只剩一家。
+3. **胜负是玩家视角**（2026-12-08 用户改的，取代原来的"最后一家存活"）：
+   **红方（`PLAYER_SIDE`）全灭 = 输**；**场上只剩红方（和中立）站着 = 赢**。
+   三方图里红方一死就结束，不再看着绿蓝互殴到最后一个死。
+   `outcome()` 返回 `"win"` / `"lose"` / `None`（未结束）——判断"还要不要继续"
+   只认它，别处不要自己数人头。
 
-由此推出一个必须接受的后果：**棋盘上每一方都要被清掉才算结束**。
-如果你在一个场景里放了"村民"，那村民也算一方，不清场就分不出胜负。
-真要排除某方，给它加一个 `participates=False` 字段即可——现在没加，因为你说
-"都可以算胜负方"。
+参战派系由场景的 `factions` 表决定；没定义就退化成"上过场的所有 side"（见 `participants`）。
+中立（`NEUTRAL_SIDE`）不算参战方，也不参与胜负。
 """
 
 from __future__ import annotations
@@ -27,7 +27,20 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:  # 只为类型标注：state.py 需要导入 Faction，这里不能反过来导入它
     from .state import GameState
 
-__all__ = ["Faction", "FactionError", "load_factions", "standing_sides", "outcome"]
+__all__ = [
+    "PLAYER_SIDE",
+    "NEUTRAL_SIDE",
+    "Faction",
+    "FactionError",
+    "load_factions",
+    "standing_sides",
+    "outcome",
+]
+
+# 玩家操作的阵营。AI 归属（ai.py）和胜负判定共用这一个来源，别在别处再写一遍 "red"。
+PLAYER_SIDE = "red"
+# 中立：不算参战方，也不参与胜负（区域全是 neutral）。
+NEUTRAL_SIDE = "neutral"
 
 
 class FactionError(ValueError):
@@ -106,15 +119,28 @@ def participants(state: "GameState") -> set[str]:
     }
 
 
-def outcome(state: "GameState") -> str | None:
-    """胜负：只剩一个参战派系还有活人时返回它，否则 None。
+def outcome(state: "GameState", player_side: str = PLAYER_SIDE) -> str | None:
+    """玩家视角的胜负：`"win"` / `"lose"` / `None`（还没结束）。
 
-    少于两个参战派系时永远返回 None——单方场景不该一开局就"获胜"。
+    规则（用户 2026-12-08 定）：
+    - **玩家方全灭 = 输**，哪怕场上还剩好几个派系在打；
+    - **只剩玩家方（和中立）站着 = 赢**；
+    - 单方场景、或场景里根本没有 `player_side`，返回 None ——
+      沙盒/测试图不该一开局就"获胜"或"失败"（和旧规则同一个理由）。
     """
-    pool = participants(state)
-    if len(pool) < 2:
+    pool = participants(state) - {NEUTRAL_SIDE}
+    if len(pool) < 2 or player_side not in pool:
         return None
-    survivors = pool & set(standing_sides(state))
-    if len(survivors) == 1:
-        return next(iter(survivors))
-    return None
+
+    alive = {
+        unit.side
+        for unit in state.units.values()
+        if unit.standing
+        and getattr(unit, "kind", "combatant") == "combatant"
+        and unit.side != NEUTRAL_SIDE
+    }
+    if player_side not in alive:
+        return "lose"
+    if alive - {player_side}:
+        return None
+    return "win"

@@ -29,6 +29,7 @@ import random
 from dataclasses import dataclass
 
 from . import actions
+from .factions import NEUTRAL_SIDE, PLAYER_SIDE
 from .geometry import unit_xy
 from .preview import skill_preview
 from .skill import Skill
@@ -45,10 +46,8 @@ __all__ = [
     "take_turn",
 ]
 
-# 玩家控制的阵营。其余 side 全交给 AI（用户 2026-12-08 定）。
-PLAYER_SIDE = "red"
-# 中立方：不主动打人，也不被别人当目标（区域就是 neutral）。
-NEUTRAL_SIDE = "neutral"
+# 玩家控制的阵营 / 中立方都定义在 `factions` 里（单一事实源）：
+# 胜负判定（outcome）和 AI 归属（is_ai_controlled）必须说的是同一个 "red"。
 
 
 def _kind(unit: Unit) -> str:

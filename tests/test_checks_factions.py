@@ -255,28 +255,29 @@ class TestFactions(FactionCase):
         self.assertEqual(sorted(self.factions), ["blue", "green", "red"])
         self.assertEqual(self.factions["red"].name, "赤军")
 
-    def test_17_last_faction_standing_wins(self) -> None:
+    def test_17_red_gone_is_loss_even_with_three_way(self) -> None:
+        # 2026-12-08 改的规则：红方全灭就算输，不再等绿蓝打完
         self.add("r1", "a", "red")
         self.add("b1", "b", "blue")
         self.add("g1", "c", "green")
-        self.assertEqual(outcome(self.state), None)
+        self.assertIsNone(outcome(self.state))
         self.state.incapacitate("r1")
-        self.assertEqual(outcome(self.state), None, "红出局还早，绿蓝继续")
-        self.state.incapacitate("b1")
-        self.assertEqual(outcome(self.state), "green")
+        self.assertEqual(outcome(self.state), "lose")
 
-    def test_18_two_factions(self) -> None:
+    def test_18_enemies_gone_is_win(self) -> None:
         self.add("r1", "a", "red")
         self.add("b1", "b", "blue")
         self.state.incapacitate("b1")
-        self.assertEqual(outcome(self.state), "red")
+        self.assertEqual(outcome(self.state), "win")
 
-    def test_19_no_early_end_three_way(self) -> None:
+    def test_19_win_needs_all_other_sides_gone(self) -> None:
         self.add("r1", "a", "red")
         self.add("b1", "b", "blue")
         self.add("g1", "c", "green")
-        self.state.incapacitate("r1")
-        self.assertEqual(outcome(self.state), None, "红死了不代表结束")
+        self.state.incapacitate("b1")
+        self.assertIsNone(outcome(self.state), "绿方还活着，不算赢")
+        self.state.incapacitate("g1")
+        self.assertEqual(outcome(self.state), "win")
 
     def test_20_single_faction_never_wins(self) -> None:
         only_one = {"red": Faction(id="red", name="赤军")}
@@ -290,7 +291,16 @@ class TestFactions(FactionCase):
         state.place(Unit.from_template(self.tpl, "b1", side="blue", cell="b"), "b")
         self.assertIsNone(outcome(state))
         state.incapacitate("b1")
-        self.assertEqual(outcome(state), "red")
+        self.assertEqual(outcome(state), "win")
+
+    def test_21b_no_player_side_in_scenario(self) -> None:
+        # 红方根本没上场的图（沙盒/纯 AI 对战）不判胜负
+        state = GameState(board=self.board)
+        state.place(Unit.from_template(self.tpl, "b1", side="blue", cell="b"), "b")
+        state.place(Unit.from_template(self.tpl, "g1", side="green", cell="c"), "c")
+        self.assertIsNone(outcome(state))
+        state.incapacitate("g1")
+        self.assertIsNone(outcome(state), "没有红方就没有「玩家输赢」可言")
 
     def test_22_unknown_side_rejected(self) -> None:
         unit = Unit.from_template(self.tpl, "x1", side="village", cell="a")
@@ -310,12 +320,12 @@ class TestFactions(FactionCase):
         self.assertEqual(back.to_dict(), data)
         self.assertEqual(sorted(back.factions), ["blue", "green", "red"])
 
-    def test_25_flee_advances_outcome(self) -> None:
+    def test_25_flee_means_loss(self) -> None:
         self.add("r1", "a", "red")
         self.add("b1", "b", "blue")
         skill = Skill.from_json(ROOT / "data" / "skills" / "flee.json")
         actions.use_skill(self.state, "r1", skill, "a", rng=random.Random(6))
-        self.assertEqual(outcome(self.state), "blue", "红方溃逃后蓝方获胜")
+        self.assertEqual(outcome(self.state), "lose", "红方溃逃离场 = 全灭")
 
 
 if __name__ == "__main__":

@@ -109,6 +109,7 @@ class View:
         self.run_ai_turns()
         active = self.active()
         self.selected = active.id if active is not None else None
+        self.result: str | None = outcome(self.state)   # "win" / "lose" / None
 
     # ---------- 工具 ----------
 
@@ -515,6 +516,7 @@ class View:
     # ---------- 主循环 ----------
 
     def frame(self) -> None:
+        self.result = outcome(self.state)
         self.screen.fill(BG)
         self.draw_board()
         self.draw_zones()
@@ -523,6 +525,27 @@ class View:
         self.draw_units()
         self.draw_turn_strip()
         self.draw_panel()
+        self.draw_result()
+
+    def draw_result(self) -> None:
+        """胜负横幅。分出来之后不再接受操作，只认 ESC / 关窗口。"""
+        if self.result is None:
+            return
+        if self.result == "win":
+            text, color = "胜利 —— 红方清场", ACCENT
+        elif self.result == "lose":
+            text, color = "失败 —— 红方全灭", DANGER
+        else:  # 目前只有两种，加了新的先说清楚
+            text, color = f"对局结束：{self.result}", TEXT
+        surf = self.font_big.render(text, True, color)
+        cx = int(MARGIN + 12 * SCALE)
+        cy = int(MARGIN + 12 * SCALE)
+        box = surf.get_rect(center=(cx, cy)).inflate(36, 24)
+        plate = pygame.Surface(box.size, pygame.SRCALPHA)
+        plate.fill((0, 0, 0, 190))
+        self.screen.blit(plate, box.topleft)
+        pygame.draw.rect(self.screen, color, box, 2, border_radius=6)
+        self.screen.blit(surf, surf.get_rect(center=(cx, cy)))
 
     def run(self, autotest: bool = False) -> None:
         running = True
@@ -531,10 +554,13 @@ class View:
             for event in pygame.event.get():
                 if event.type == pygame.QUIT:
                     running = False
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
+                    running = False
+                elif self.result is not None:
+                    # 已经分出胜负：不再接受走位/出手，避免"打完了还能继续"
+                    continue
                 elif event.type == pygame.KEYDOWN:
-                    if event.key == pygame.K_ESCAPE:
-                        running = False
-                    elif event.key == pygame.K_SPACE:
+                    if event.key == pygame.K_SPACE:
                         self.end_turn()
                     elif event.key == pygame.K_0:
                         self.choose_move()
