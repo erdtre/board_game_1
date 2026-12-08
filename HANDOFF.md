@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**266 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**272 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 13｜标签 36｜单位模板 16｜地图 3｜场景 3
 
 ---
@@ -546,14 +546,32 @@ python -B tools/check_content.py                    # 数据体检
 顺带处理：`data/terrains.json` 里的 tag 列表**全部清空**（地形类型只剩展示用，地块改由 `cell.tiles` 表达）。
 ⚠️ `tools/gen_map.py` 仍然按 terrains 的 tags 写 `cell.tags`，生成出来的图要用时得改成写 `tiles`。
 
+**反应链 9 条的去向（2026-12-08 逐条过完）**：
+
+| # | 原链 | 现在 |
+|---|---|---|
+| 1 | 燃烧地表 + 火 → 火海 | 不需要了：`fire_tile` 的 burning 每轮叠层 |
+| 2 | 燃烧地表 + 冰 → 消失 | ✅ `fire_tile` 被打坏就消失（不留继任者） |
+| 3 | 易燃物 + 火 → 燃烧地表 | ✅ `flammable_tile` `when fire` → `fire_tile` |
+| 4 | 油污 + 火 → 火海 | ✅ 并入 `flammable_tile`（同一结果） |
+| 5 | 易爆物 + 火 → 火海 + 炸邻格 | ⛔ **永不实现**（用户定：炸邻格不做），并入 `flammable_tile` |
+| 6 | 易碎结构 + 物理 → 瓦砾 | ✅ `fragile_tile` `when physical` → `rough_tile` |
+| 7 | 积雪 + 火 → 泥泞 | ✅ `snow_tile` `when fire` → `rough_tile` |
+| 8 | 寒冷 + 火 → 解除 | ✅ 还在（单位标签 `chilled` 的 reactions） |
+| 9 | 潮湿 + 火 → 解除 | ✅ 还在（单位标签 `wet` 的 reactions） |
+
+**为此新加的两样机制**：
+
+- `Unit.last_damage_type`：记住**最后一次实际掉血**的类型（0 伤害不算），进存档
+- `on_death` 的每条效果可以带 `when: {damage_type: ...}`，按上面那个类型判断
+  → 于是"积雪被火烧化→难行地面""被砍碎→消失"能分开写
+
 **还没做（下一步）**：
 
 | # | 事项 | 影响 |
 |---|---|---|
-| 1 | 反应链改写成 `on_death`（油污→着火地面、易碎→难行 等） | 数据；`_collect_reactions` 目前能读**地块单位身上的标签**，通道已留好 |
-| 2 | `tools/gen_map.py` 写 `tiles` 而不是 `tags` | 工具 |
-| 3 | 存档版本 → 3（`cell_tags` 已从存档消失） | `state.py` |
-| 4 | `rubble_tile`（半径 1.0）和 `rough_tile`（0.5）其实是同一种东西，可合并 | 数据 |
+| 1 | `tools/gen_map.py` 写 `tiles` 而不是 `tags` | 工具（新发现） |
+| 2 | 存档版本 → 3 | 等最终大版本 |
 
 
 后果：地形伤害从"角色回合开始"移到"地块自己的回合"（这是"地块是单位"的必然结果）。

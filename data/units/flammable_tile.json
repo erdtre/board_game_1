@@ -7,6 +7,9 @@
   "displace_resist": 100,
   "on_death": [
     {
+      "when": {
+        "damage_type": "fire"
+      },
       "op": "summon",
       "template": "fire_tile",
       "at": "caster_cell",

@@ -128,3 +128,57 @@ class TestTerrainDeath(TerrainCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestConditionalDeath(TerrainCase):
+    """2026-12-08：`on_death` 支持 `when`（按"最后一次实际掉血的伤害类型"）。"""
+
+    def spawn_of(self, template_id: str) -> list:
+        return [u for u in self.state.units.values() if u.template_id == template_id]
+
+    def test_01_snow_killed_by_fire_leaves_rough(self) -> None:
+        self.put_terrain("snow_tile")
+
+        self.cast(area_skill(dtype="fire", amount=500, radius=0.6), "b")
+
+        self.assertNotIn("terrain1", self.state.units, "积雪本身被毁坏")
+        self.assertEqual(len(self.spawn_of("rough_tile")), 1, "被火烧化 → 难行地面")
+
+    def test_02_snow_killed_by_physical_vanishes(self) -> None:
+        self.put_terrain("snow_tile")
+
+        self.cast(area_skill(dtype="physical", amount=500, radius=0.6), "b")
+
+        self.assertNotIn("terrain1", self.state.units, "被砸碎 → 什么都不留")
+        self.assertEqual(self.spawn_of("rough_tile"), [])
+
+    def test_03_flammable_killed_by_fire_becomes_fire_tile(self) -> None:
+        self.put_terrain("flammable_tile")
+
+        self.cast(area_skill(dtype="fire", amount=500, radius=0.6), "b")
+
+        self.assertNotIn("terrain1", self.state.units)
+        self.assertEqual(len(self.spawn_of("fire_tile")), 1, "被火点着 → 着火地面")
+
+    def test_04_flammable_killed_by_frost_vanishes(self) -> None:
+        self.put_terrain("flammable_tile")
+
+        self.cast(area_skill(dtype="frost", amount=500, radius=0.6), "b")
+
+        self.assertNotIn("terrain1", self.state.units)
+        self.assertEqual(self.spawn_of("fire_tile"), [], "不是被火烧的，不该点着")
+
+    def test_05_fire_tile_vanishes_on_any_death(self) -> None:
+        self.put_terrain("fire_tile")
+
+        self.cast(area_skill(dtype="frost", amount=500, radius=0.6), "b")
+
+        self.assertNotIn("terrain1", self.state.units)
+        self.assertEqual(self.spawn_of("rough_tile"), [], "着火地面被打坏就消失")
+
+    def test_06_last_damage_type_only_tracks_real_damage(self) -> None:
+        lava = self.put_terrain("lava_field")
+
+        self.cast(area_skill(dtype="fire", amount=20), "b")   # 火 ×0，没有真的掉血
+
+        self.assertEqual(lava.last_damage_type, "", "0 伤害不该算作死因")

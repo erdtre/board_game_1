@@ -1,4 +1,4 @@
-"""死亡：统一出口。
+﻿"""死亡：统一出口。
 
 为什么统一
 ----------
@@ -19,6 +19,7 @@ from __future__ import annotations
 import random
 
 from .effects import EffectContext, execute_effects
+from .modifiers import condition_matches
 from .journal import KIND_SYSTEM
 from .unit import Unit
 
@@ -42,7 +43,24 @@ def kill(
         return []
 
     lines: list[str] = []
-    effects = list(getattr(unit, "on_death", []) or [])
+    raw_effects = list(getattr(unit, "on_death", []) or [])
+    effects: list[dict] = []
+    if raw_effects:
+        # `when` 按"最后一次实际掉血的伤害类型"判断（2026-12-08）：
+        # 积雪被火烧化 → 泥；被砍碎 → 什么都不留。
+        cause = {"type": getattr(unit, "last_damage_type", "")}
+        probe = EffectContext(
+            state=state,
+            target_cell=unit.cell,
+            caster=unit,
+            target_unit=unit,
+            book=book,
+            templates=templates,
+        )
+        for eff in raw_effects:
+            if eff.get("when") and not condition_matches(probe, eff["when"], cause):
+                continue
+            effects.append(eff)
     if effects:
         ctx = EffectContext(
             state=state,

@@ -20,13 +20,5 @@
         }
       ]
     }
-  ],
-  "on_death": [
-    {
-      "op": "summon",
-      "template": "rough_tile",
-      "at": "caster_cell",
-      "side": "neutral"
-    }
   ]
 }

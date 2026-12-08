@@ -27,6 +27,9 @@
   ],
   "on_death": [
     {
+      "when": {
+        "damage_type": "fire"
+      },
       "op": "summon",
       "template": "rough_tile",
       "at": "caster_cell",

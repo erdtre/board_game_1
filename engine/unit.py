@@ -388,6 +388,9 @@ class Unit:
     displace_resist: Stat = field(default_factory=lambda: Stat(0.0, minimum=0.0))
     initiative: Stat = field(default_factory=Stat)
     damage: dict[str, Stat] = field(default_factory=dict)
+    # 最后一次**实际掉血**的伤害类型。`on_death` 用它判断"死于什么"，
+    # 例如"积雪被火烧化→泥"和"被砍碎→消失"要分开写。
+    last_damage_type: str = ""
     tags: dict[str, TagRef] = field(default_factory=dict)
     skill_ids: list[str] = field(default_factory=list)
     # "combatant"（战斗员）或 "zone"（地块）：只决定物理语义——
@@ -450,6 +453,8 @@ class Unit:
 
     def add_damage(self, type_id: str, amount: float) -> None:
         self.damage_stat(type_id).bump(amount)
+        if amount != 0:
+            self.last_damage_type = type_id
 
     def damage_of(self, type_id: str) -> float:
         stat = self.damage.get(type_id)
@@ -537,6 +542,7 @@ class Unit:
             "displace_resist": self.displace_resist.to_dict(),
             "initiative": self.initiative.to_dict(),
             "damage": {k: s.to_dict() for k, s in self.damage.items()},
+            "last_damage_type": self.last_damage_type,
             "tags": [t.to_dict() for t in self.tags.values()],
             "skill_ids": list(self.skill_ids),
             "kind": self.kind,
@@ -568,6 +574,7 @@ class Unit:
             ),
             initiative=Stat.from_dict(data["initiative"]) if "initiative" in data else Stat(),
             damage={k: Stat.from_dict(v) for k, v in data.get("damage", {}).items()},
+            last_damage_type=str(data.get("last_damage_type", "")),
             tags={t["id"]: TagRef.from_dict(t) for t in data.get("tags", [])},
             skill_ids=list(data.get("skill_ids", [])),
             kind=str(data.get("kind", "combatant")),
