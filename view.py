@@ -291,7 +291,8 @@ class View:
                 lines: list[str] = []
             elif ai.is_ai_controlled(unit):
                 lines = ai.take_turn(
-                    self.state, unit, self.skills, self.book, rng=random.Random()
+                    self.state, unit, self.skills, self.book,
+                    templates=self.templates, rng=random.Random()
                 )
             else:
                 return

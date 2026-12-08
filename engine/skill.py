@@ -206,6 +206,17 @@ def distance_m(state: GameState, caster: Unit, cell_id: str) -> float:
     return math.dist(a, b)
 
 
+def _is_area(skill: Skill) -> bool:
+    """这个技能是不是"范围落点"型（效果里含 `area` op）。
+
+    只做字符串检查，不 import effects（会成环）；`area` 这个名字是
+    effects.py 与数据之间的约定，和 check_content 的 OP_SCHEMA 一致。
+    """
+    return any(
+        isinstance(eff, dict) and eff.get("op") == "area" for eff in skill.effects
+    )
+
+
 def target_kind(state: GameState, caster: Unit, cell_id: str) -> str:
     """把"某一格"翻译成目标种类。"""
     if caster.cell == cell_id:
@@ -260,7 +271,9 @@ def _check(
             return _fail(f"超出射程：{gap:.1f} 米 > {skill.reach:g} 米")
 
     if kind == "empty" and EMPTY_TARGET_REQUIRES_ADJACENT and dist != 1:
-        return _fail("空地目标必须与施法者相邻")
+        # 范围技能例外：落点可以是任意一点（否则"往空地放范围"永远只能贴脸打）
+        if not _is_area(skill):
+            return _fail("空地目标必须与施法者相邻")
 
     return _OK
 

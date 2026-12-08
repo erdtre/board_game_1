@@ -214,6 +214,7 @@ def take_turn(
     skills: dict[str, Skill],
     book: TagBook | None = None,
     *,
+    templates: dict | None = None,
     rng: random.Random | None = None,
     max_actions: int = 2,
 ) -> list[str]:
@@ -239,7 +240,8 @@ def take_turn(
             target_name = shot.target.name or shot.target.id
             assert shot.target.cell is not None  # pick_shot 已过滤
             result = actions.use_skill(
-                state, unit.id, shot.skill, shot.target.cell, rng=rng, book=book
+                state, unit.id, shot.skill, shot.target.cell,
+                rng=rng, book=book, templates=templates,
             )
             if not result:
                 # 预判说能打、真打失败 = 两套判断不一致，要说出来而不是换个动作

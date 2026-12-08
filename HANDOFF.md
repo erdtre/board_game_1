@@ -1,4 +1,4 @@
-﻿# 交接文档（HANDOFF）
+# 交接文档（HANDOFF）
 
 > 这是**这个项目**的交接。通用协作协议在 `E:\Games\AGENTS.md`（跨项目），项目骨架在 `E:\Games\` 根目录。
 > 每次工作结束更新这里：做完什么 / 为什么 / 卡在哪 / 下次从哪开始。
@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**235 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**241 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -166,6 +166,17 @@ python -B tools/check_content.py                    # 数据体检
 | `engine/checks.py` | 斩杀成功后不再直接 `incapacitate`，改调 `death.kill()` |
 | `engine/effects.py` | 去掉 `summon` op 的重复日志（`summon.spawn` 自己会写） |
 | `tests/test_death.py`（新，8 条） | 无 on_death 的行为不变、on_death 先于遗体处理、幂等、自删、地块走 despawn、清 turn_order、毁坏后召唤继任者、death_check 全链路 |
+
+再按 §7.9 做掉第 2 步（范围伤害选择器）：
+
+| 文件 | 改动 |
+|---|---|
+| `engine/effects.py` | 新 op **`area`**：`{radius, effects}`，对落点半径内**所有单位**（含自己/友军/地块）各跑一遍嵌套效果；子上下文沿用"施法者→落点"的衰减 |
+| `engine/skill.py` | `_is_area()`：范围技能允许**打空地**（绕过"空地必须相邻"），否则落点够不着 |
+| `engine/ai.py` | `take_turn(..., templates=)` —— 修了一个真 bug：AI 施法没传模板表，`on_death` 里召唤会让整局崩 |
+| `data/skills/frost_burst.json`（新） | 「冰爆」3AP，落点 2 米内全体 16 冰霜 + 各掷一次毁坏判定 |
+| `tools/check_content.py` | `OP_SCHEMA` 补 `area`，并**递归检查嵌套 effects**（不然里面写错 op 体检看不见） |
+| `tests/test_area.py`（新，6 条） | 全打（含自己）、打到地块、圈外不打、范围技能可打空地、地块被打死触发 on_death、战斗员走同一条死亡路径 |
 
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
@@ -465,7 +476,7 @@ python -B tools/check_content.py                    # 数据体检
 要新加的四样：
 
 1. **`on_death` 效果链** + 统一死亡出口 `kill()`（✅ **已完成 2026-12-08**，见 §2）
-2. **范围伤害选择器**（落点 + 半径，`units_within(kind=None)` 能选中地块；单体技能仍然点不到地块）
+2. **范围伤害选择器**（✅ **已完成 2026-12-08**）：新 op `area`，落点=目标格中心、半径按米、**全打**（含自己/友军/地块）
 3. **地块数据**：`resist: 40` + `fire_body` 标签 + `on_death`（熔岩 → 瓦砾）
 4. **反应链迁移**：油污→燃烧地表 改成死亡链，然后删 `cell_tag_add/remove`
 

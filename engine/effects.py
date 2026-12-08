@@ -658,6 +658,56 @@ def _despawn(ctx: EffectContext, params: dict[str, Any]) -> None:
     summon_mod.despawn(ctx.state, unit.id)
 
 
+@register_op("area")
+def _area(ctx: EffectContext, params: dict[str, Any]) -> None:
+    """范围效果：对**落点半径内所有单位**各跑一遍嵌套的 `effects`。
+
+    这是"范围伤害"的唯一实现——里层写 `damage_add` / `death_check` 什么都行，
+    所以同一次范围结算既能打伤害、也能上标签、也能触发斩杀。
+
+    约定（2026-12-08 用户定）：
+    - 落点 = 技能的目标格中心；半径按**米**
+    - **全打**：范围内所有单位，包括施法者自己和友军（`kind=None` → 地块也会被打到）
+    - 距离衰减沿用"施法者到落点"那一次，圈内每个人一样
+    - 结算顺序按单位 id 排序，保证日志和结果稳定
+    """
+    from .auras import units_within   # 局部导入：auras 依赖 effects，不能反过来顶层引用
+
+    radius = float(_require_param(params, "radius", "area"))
+    if radius <= 0:
+        raise EffectError(f"area 的 radius 必须大于 0，收到 {radius}")
+    nested = params.get("effects")
+    if not isinstance(nested, list) or not nested:
+        raise EffectError("area 需要非空的 effects 列表（里面写真正要生效的效果）")
+
+    center = cell_xy(ctx.state.board, ctx.target_cell)
+    targets = sorted(units_within(ctx.state, center, radius, kind=None), key=lambda u: u.id)
+    if not targets:
+        ctx.log(
+            kind=KIND_SYSTEM,
+            actor=ctx.caster_name,
+            action=ctx.skill_name,
+            target=ctx.target_cell,
+            op="area",
+            note=f"落点 {ctx.target_cell} 半径 {radius:g} 米内没有单位",
+        )
+        return
+
+    for target in targets:
+        child = EffectContext(
+            state=ctx.state,
+            target_cell=target.cell,
+            caster=ctx.caster,
+            target_unit=target,
+            skill=ctx.skill,
+            rng=ctx.rng,
+            book=ctx.book,
+            templates=ctx.templates,
+            power_scale=ctx.power_scale,
+        )
+        execute_effects(child, nested)
+
+
 @register_op("death_check")
 def _death_check(ctx: EffectContext, params: dict[str, Any]) -> None:
     unit = _require_unit(ctx, "death_check")

@@ -95,6 +95,7 @@ OP_SCHEMA: dict[str, dict[str, tuple[str, ...]]] = {
     "log": {"req": (), "opt": ("text",)},
     "summon": {"req": ("template",), "opt": ("side", "at", "offset")},
     "despawn": {"req": (), "opt": ("target",)},
+    "area": {"req": ("radius", "effects"), "opt": ()},
 }
 
 DATA = ROOT / "data"
@@ -308,6 +309,18 @@ def check_effect_list(
                     loc,
                     f"判定口径 {rule!r} 没有注册（已注册：{sorted(RULES)}）",
                 )
+        elif op == "area":
+            # 范围 op 里还嵌着一层效果链：递归检查，否则里面写错一个 op 体检看不见
+            check_effect_list(
+                rep,
+                f"{loc} effects",
+                eff.get("effects"),
+                kind="effects",
+                tags=tags,
+                skills=skills,
+                usage=usage,
+                type_usage=type_usage,
+            )
 
 
 def _check_damage_add(

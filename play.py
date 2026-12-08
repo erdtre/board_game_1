@@ -417,7 +417,8 @@ class Game:
             elif ai.is_ai_controlled(unit):
                 print(f"\n-- AI：{unit.name or unit.id}（{unit.side}）行动 --")
                 for line in ai.take_turn(
-                    self.state, unit, self.skills, self.book, rng=random.Random()
+                    self.state, unit, self.skills, self.book,
+                    templates=self.templates, rng=random.Random(),
                 ):
                     print(f"   {line}")
             else:
