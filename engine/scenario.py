@@ -98,6 +98,9 @@ def build_state(cfg: dict[str, Any], root: str | Path) -> GameState:
             unit.image = spec["image"]
         if spec.get("skill_ids"):
             unit.skill_ids = list(spec["skill_ids"])
+        # 一片地可以由多个小地块单位拼成，它们共用一个 `patch`（也就共用一个行动槽）
+        if spec.get("patch"):
+            unit.patch = str(spec["patch"])
         state.place(unit, spec["cell"])
         # 连续位置：场景里写了 pos 就用它，否则用格子中心（米）
         if spec.get("pos"):

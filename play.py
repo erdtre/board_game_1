@@ -28,6 +28,7 @@ if str(ROOT) not in sys.path:
 
 from engine import actions  # noqa: E402
 from engine import ai  # noqa: E402
+from engine import zones  # noqa: E402
 from engine.effects import EffectError  # noqa: E402
 from engine.summon import SummonError  # noqa: E402
 from engine.checks import death_probability  # noqa: E402
@@ -395,20 +396,35 @@ class Game:
     def run_ai(self) -> None:
         """把连续的非玩家回合跑完，直到轮到 red 或本轮结束。
 
-        为什么放在界面层：`engine/ai.py` 只负责"动这个单位一个回合"，
-        推进回合仍然是 `end_turn` / `begin_turn`——日志、撤销、轮次结算
-        一条都不变。AI 的动作**不进 history**：撤销是给玩家用的，
-        应该退回玩家上一个动作，而不是退掉 AI 的一步走位。
+        两种"不需要玩家输入"的回合都在这里自动过：
+        - **AI 单位**：走位/出手（`engine/ai.py`）
+        - **地块单位**：结算整片地的效果就结束（`engine/zones.take_turn`），它没有选择可做
+
+        为什么放在界面层：引擎只负责"动一个单位一个回合"，推进回合仍然是
+        `end_turn` / `begin_turn`——日志、撤销、轮次结算一条都不变。
+        这些动作**不进 history**：撤销是给玩家用的，应该退回玩家上一个动作。
         """
-        for _ in range(len(self.state.turn_order) + 1):
+        for _ in range(2 * len(self.state.turn_order) + 1):
             unit = current_unit(self.state)
-            if unit is None or not ai.is_ai_controlled(unit):
+            if unit is None:
                 return
-            print(f"\n-- AI：{unit.name or unit.id}（{unit.side}）行动 --")
-            for line in ai.take_turn(
-                self.state, unit, self.skills, self.book, rng=random.Random()
-            ):
-                print(f"   {line}")
+            if zones.is_zone(unit):
+                label = f"地块 {unit.name or unit.id}"
+                if unit.patch:
+                    label += f"（整片 {unit.patch}）"
+                print(f"\n-- {label} 结算 --")
+                for line in zones.take_turn(
+                    self.state, unit, self.book, rng=random.Random()
+                ):
+                    print(f"   {line}")
+            elif ai.is_ai_controlled(unit):
+                print(f"\n-- AI：{unit.name or unit.id}（{unit.side}）行动 --")
+                for line in ai.take_turn(
+                    self.state, unit, self.skills, self.book, rng=random.Random()
+                ):
+                    print(f"   {line}")
+            else:
+                return
             self.flush_log()
             nxt = end_turn(self.state, self.book)
             if nxt is not None:

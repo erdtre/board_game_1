@@ -336,10 +336,14 @@ class Unit:
     damage: dict[str, Stat] = field(default_factory=dict)
     tags: dict[str, TagRef] = field(default_factory=dict)
     skill_ids: list[str] = field(default_factory=list)
-    # 区域：不行动、不占位、不能被选中，只每轮对范围内的人施加效果
+    # 区域：不占位、不能被选中，轮到它时对范围内的人施加效果
     kind: str = "combatant"
     zone_radius: float = 0.0
     zone_effects: list[dict[str, Any]] = field(default_factory=list)
+    # 区域分组：同一片地（比如"一大块岩浆"由多个小地块单位拼成）共用一个 patch id。
+    # 它们共用一个行动顺序槽——轮到其中任何一个，整片一起结算（见 zones.take_turn）。
+    # 空字符串 = 独立单位（战斗员永远为空）。
+    patch: str = ""
 
     # ---- 构造 ----
 
@@ -478,6 +482,7 @@ class Unit:
             "kind": self.kind,
             "zone_radius": _num(self.zone_radius),
             "zone_effects": [dict(e) for e in self.zone_effects],
+            "patch": self.patch,
         }
 
     @classmethod
@@ -503,6 +508,7 @@ class Unit:
             kind=str(data.get("kind", "combatant")),
             zone_radius=float(data.get("zone_radius", 0)),
             zone_effects=list(data.get("zone_effects", [])),
+            patch=str(data.get("patch", "")),
         )
         unit.clamp_ap()
         return unit

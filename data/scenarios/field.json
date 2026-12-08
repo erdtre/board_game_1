@@ -51,21 +51,24 @@
       "id": "zone_mud",
       "name": "泥沼",
       "side": "neutral",
-      "cell": "D5"
+      "cell": "D5",
+      "patch": "mud"
     },
     {
       "template": "units/lava_field.json",
       "id": "zone_lava",
       "name": "熔岩地带",
       "side": "neutral",
-      "cell": "F6"
+      "cell": "F6",
+      "patch": "lava"
     },
     {
       "template": "units/cliff_field.json",
       "id": "zone_cliff",
       "name": "崖壁",
       "side": "neutral",
-      "cell": "G5"
+      "cell": "G5",
+      "patch": "cliff"
     }
   ]
 }

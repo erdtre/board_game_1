@@ -83,19 +83,48 @@ def roll_initiative(state: GameState, rng: random.Random) -> dict[str, float]:
     return totals
 
 
+def _participates(unit: Unit) -> bool:
+    """会进行动顺序的：战斗员和区域单位。其它 kind 不进。"""
+    return getattr(unit, "kind", "combatant") in ("combatant", "zone")
+
+
 def order_and_rolls(
     state: GameState, rng: random.Random | None = None
 ) -> tuple[list[str], dict[str, float] | None]:
-    """出手顺序 +（可选）这轮的掷骰结果。`rng` 为 None 时不掷骰、纯按先攻。"""
-    # 区域不进行动顺序：它不是"轮到谁"，它是每轮开场自己结算
+    """出手顺序 +（可选）这轮的掷骰结果。`rng` 为 None 时不掷骰、纯按先攻。
+
+    区域单位也进顺序（2026-12-08 改）：它们有自己的回合，只是没有选择——
+    轮到它时 `zones.take_turn` 把整片地的效果结算一遍，然后自动结束。
+
+    排序键 `(-先攻, 类, patch, id)`：
+    - 区域**不掷骰**（先攻写在数据里），所以同 patch 的成员必然连在一起；
+    - 同先攻时战斗员排在区域前面（人的行为先于地形结算），这是新规则，写在 §3。
+    """
     standing = [
-        u for u in state.units.values()
-        if u.standing and getattr(u, "kind", "combatant") == "combatant"
+        u for u in state.units.values() if u.standing and _participates(u)
     ]
-    if rng is None:
-        return [u.id for u in sorted(standing, key=lambda u: -u.initiative.value)], None
-    totals = roll_initiative(state, rng)
-    return [u.id for u in sorted(standing, key=lambda u: -totals[u.id])], totals
+    if rng is not None:
+        totals = roll_initiative(state, rng)          # 只给战斗员掷
+        for u in standing:
+            totals.setdefault(u.id, u.initiative.value)
+    else:
+        totals = {u.id: u.initiative.value for u in standing}
+
+    # 一片地的先攻 = 成员里的最高值；排序时整片用同一个值，保证相邻
+    patch_init: dict[str, float] = {}
+    for u in standing:
+        p = getattr(u, "patch", "")
+        if p:
+            patch_init[p] = max(patch_init.get(p, float("-inf")), u.initiative.value)
+
+    def key(u: Unit) -> tuple[float, int, str, str]:
+        p = getattr(u, "patch", "")
+        if p:
+            return (-patch_init[p], 1, p, u.id)
+        return (-totals[u.id], 0, "", "")
+
+    ordered = [u.id for u in sorted(standing, key=key)]
+    return ordered, (totals if rng is not None else None)
 
 
 def build_order(state: GameState, *, rng: random.Random | None = None) -> list[str]:
@@ -144,10 +173,6 @@ def begin_round(
     state.round_closed = False
     for uid in state.turn_order:
         refresh_ap(state.units[uid])
-
-    # 区域先动手：每轮开场按先攻依次结算（不进行动顺序，不占人的回合）
-    from .zones import run_zones  # 局部导入，避免环状依赖
-    run_zones(state, book)
 
     note = f"第 {state.round_no} 轮开始，行动顺序：{'、'.join(state.turn_order) or '无'}"
     detail: dict[str, object] = {"order": list(state.turn_order)}
@@ -258,6 +283,15 @@ def end_turn(
 
     if state.turn_index < len(state.turn_order):
         state.turn_index += 1
+    # 同一片地（同 patch）共用一个行动槽：一片结算完，跳过它剩下的成员。
+    # 排序键已经把同 patch 排在一起，所以这里只需往后吃掉同 patch 的那几个。
+    patch = getattr(unit, "patch", "")
+    if patch:
+        while state.turn_index < len(state.turn_order):
+            nxt = state.units.get(state.turn_order[state.turn_index])
+            if nxt is None or getattr(nxt, "patch", "") != patch:
+                break
+            state.turn_index += 1
     state.turn_started_for = None
     return current_unit(state)
 

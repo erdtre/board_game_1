@@ -40,6 +40,7 @@ if str(ROOT) not in sys.path:
 
 from engine import actions  # noqa: E402
 from engine import ai  # noqa: E402
+from engine import zones  # noqa: E402
 from engine.effects import EffectError  # noqa: E402
 from engine.factions import outcome  # noqa: E402
 from engine.geometry import unit_xy  # noqa: E402
@@ -275,16 +276,25 @@ class View:
     def run_ai_turns(self) -> None:
         """把连续的非玩家回合自动走完，直到轮到 red。
 
-        规则全在 `engine/ai.py`，这里只负责推进回合和显示——文本界面
-        `play.py` 用的是同一个 `take_turn`，两边不会有两套 AI。
+        - **AI 单位**：规则在 `engine/ai.py`
+        - **地块单位**：轮到它就把整片地的效果结算一遍（`zones.take_turn`），然后自动过
+
+        文本界面 `play.py` 走的是同一套函数，两边不会有两套行为。
         """
-        for _ in range(len(self.state.turn_order) + 1):
+        for _ in range(2 * len(self.state.turn_order) + 1):
             unit = self.active()
-            if unit is None or not ai.is_ai_controlled(unit):
+            if unit is None:
                 return
-            lines = ai.take_turn(
-                self.state, unit, self.skills, self.book, rng=random.Random()
-            )
+            if zones.is_zone(unit):
+                lines = zones.take_turn(
+                    self.state, unit, self.book, rng=random.Random()
+                )
+            elif ai.is_ai_controlled(unit):
+                lines = ai.take_turn(
+                    self.state, unit, self.skills, self.book, rng=random.Random()
+                )
+            else:
+                return
             for line in lines:
                 print(line)
                 self.say(line)

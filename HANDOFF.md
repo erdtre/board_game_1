@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**206 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**215 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -126,6 +126,25 @@ python -B tools/check_content.py                    # 数据体检
 | `tools/check_content.py` | `OP_SCHEMA` 补 `summon`/`despawn` |
 | `tests/test_summon.py`（新，16 条） | 生成/间距/不插队/离场清索引/召唤技能/无模板报错 |
 
+再按你 2026-12-08 的两条设计改了**区域的回合语义**：
+
+| 决定 | 实现 |
+|---|---|
+| 区域**占行动顺序**（不再每轮开场统一跑） | `turn.order_and_rolls` 让 `kind in ("combatant","zone")` 都参与排序；`begin_round` 不再调 `run_zones` |
+| **同 patch 共用一个行动槽** | `Unit.patch` 字段；排序键 `(-先攻, 类, patch, id)`，同 patch 必然相邻；`end_turn` 结算完跳过同片其余成员 |
+| 区域不掷骰 | 排序时区域用自己的先攻值，不参与 `roll_initiative` |
+| 同先攻 → 战斗员先动 | 排序键里类别的 `0/1` 区分（这是新规则） |
+
+| 文件 | 改动 |
+|---|---|
+| `engine/unit.py` | 新字段 `patch`（序列化进存档） |
+| `engine/turn.py` | 排序纳入区域；去掉 `begin_round` 里的 `run_zones`；`end_turn` 跳过同 patch 成员 |
+| `engine/zones.py` | `run_zones` 换成 `take_turn`（整片结算）+ `patch_members`；模块说明重写 |
+| `engine/scenario.py` | 场景单位支持 `"patch"` |
+| `data/scenarios/field.json` | 三个区域各给了一个 patch（`mud` / `lava` / `cliff`） |
+| `play.py` / `view.py` | 自动回合循环里加"地块结算"分支（它没有选择，自动过） |
+| `tests/test_zone_turn.py`（新，9 条） | 进顺序、同片相邻、平手先战斗员、不掷骰、整片一槽、范围结算、轮初不结算 |
+
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
 
@@ -176,9 +195,10 @@ python -B tools/check_content.py                    # 数据体检
 - 没有寻路、没有碰撞体；只有"目标点离别人不能少于 0.7 米"（`MIN_UNIT_GAP`）
 
 **区域**（`kind="zone"` 的单位）：
-- `zone_radius` + `zone_effects`，每轮开场按 `initiative` 依次结算
+- `zone_radius` + `zone_effects`，**有自己的一回合**（2026-12-08 改：以前是每轮开场统一结算）
 - **只施加标签，不直接造成伤害**；伤害由标签的 `turn_start` 自己结算
-- 不进行动顺序、不占位、不能被攻击、不挡路
+- **同 `patch` 的一片地共用一个行动槽**：轮到其中任何一个，整片一起结算，`end_turn` 跳过其余成员
+- 不占位、不能被攻击、不挡路（仍然按 `kind` 过滤）；不参与胜负
 
 **修正链**（`effects.execute_effects`）：
 ```
@@ -368,6 +388,10 @@ python -B tools/check_content.py                    # 数据体检
 合并方向只能是"地块标签 → 单位"（反过来等于把半径和每轮结算塞回标签）。
 但**前置条件是能运行时生成/销毁单位**（§7.6 第 7 项 `summon`），否则"一块地着火"没法表达。
 2026-12-08 决定：先补对称（已完成），合并等 `summon`。
+
+**然后summon 做完、并且区域改成"占行动顺序 + 同 patch 共用一个槽"**（见 §2）：
+合并的技术前置已经齐了，但**还没做**——它要动 `state.cell_tags`、`cell_tag_add/remove`、
+`cell_has` 条件、地图 schema、存档格式和一批反应链测试，单独一轮做。
 
 ---
 
