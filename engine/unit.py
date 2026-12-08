@@ -1,4 +1,4 @@
-﻿"""角色：可修正数值（Stat）、标签引用（TagRef）、模板与实例。
+"""角色：可修正数值（Stat）、标签引用（TagRef）、模板与实例。
 
 设计依据 docs/03-domain-model.md §3、docs/04-mechanics.md §2。
 
@@ -313,6 +313,8 @@ class UnitTemplate:
     # 行动逻辑两者一样——地块也是"有回合、带光环的单位"，只是没有可做的选择。
     kind: str = "combatant"
     auras: list[Aura] = field(default_factory=list)
+    # 死亡时触发的效果链（和标签钩子同一套 op）：召唤继任地块、复活、留下痕迹。
+    on_death: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -327,6 +329,7 @@ class UnitTemplate:
             "skill_ids": list(self.skill_ids),
             "kind": self.kind,
             "auras": [a.to_dict() for a in self.auras],
+            "on_death": [dict(e) for e in self.on_death],
         }
 
     @classmethod
@@ -345,6 +348,7 @@ class UnitTemplate:
             skill_ids=list(data.get("skill_ids", [])),
             kind=str(data.get("kind", "combatant")),
             auras=parse_auras(data),
+            on_death=[dict(e) for e in data.get("on_death", [])],
         )
 
     @classmethod
@@ -385,6 +389,8 @@ class Unit:
     kind: str = "combatant"
     # 光环：拥有者回合开始时对半径内生效。地块的"地块效果"就是它的光环。
     auras: list[Aura] = field(default_factory=list)
+    # 死亡时触发的效果链（和标签钩子同一套 op）：召唤继任地块、复活、留下痕迹。
+    on_death: list[dict[str, Any]] = field(default_factory=list)
     # 同片分组：多个小地块单位拼成一片大地块时共用一个 patch id，
     # 也就共用一个行动槽——轮到其中任何一个，整片一起结算（见 auras.refresh_auras）。
     # 空字符串 = 独立单位（战斗员永远为空）。
@@ -413,6 +419,7 @@ class Unit:
             kind=template.kind,
             auras=[Aura(radius=a.radius, effects=[dict(e) for e in a.effects], label=a.label)
                    for a in template.auras],
+            on_death=[dict(e) for e in template.on_death],
             ap_max=Stat(template.ap_max, minimum=0.0),
             # 抗性不设上限：指数公式（2^(−R/50)）自己会收敛，不需要 100 的封顶
             resist=Stat(template.resist, minimum=0.0),
@@ -526,6 +533,7 @@ class Unit:
             "skill_ids": list(self.skill_ids),
             "kind": self.kind,
             "auras": [a.to_dict() for a in self.auras],
+            "on_death": [dict(e) for e in self.on_death],
             "patch": self.patch,
         }
 
@@ -551,6 +559,7 @@ class Unit:
             skill_ids=list(data.get("skill_ids", [])),
             kind=str(data.get("kind", "combatant")),
             auras=parse_auras(data),
+            on_death=[dict(e) for e in data.get("on_death", [])],
             patch=str(data.get("patch", "")),
         )
         unit.clamp_ap()

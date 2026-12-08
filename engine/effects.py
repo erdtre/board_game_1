@@ -626,17 +626,8 @@ def _summon(ctx: EffectContext, params: dict[str, Any]) -> None:
     base = cell_xy(ctx.state.board, cell_id)
     pos = (base[0] + float(offset[0]), base[1] + float(offset[1]))
     ignore = (ctx.caster,) if ctx.caster is not None else ()
-    unit = summon_mod.spawn(
+    summon_mod.spawn(
         ctx.state, template, cell_id, side=side, pos=pos, ignore=ignore, book=ctx.book
-    )
-    ctx.log(
-        kind=KIND_SYSTEM,
-        actor=ctx.caster_name,
-        action=ctx.skill_name,
-        target=cell_id,
-        op="summon",
-        after=unit.id,
-        note=f"{ctx.caster_name} 召唤出 {unit.name or unit.id}（{side}）",
     )
 
 

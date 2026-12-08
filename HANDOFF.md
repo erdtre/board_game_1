@@ -1,4 +1,4 @@
-# 交接文档（HANDOFF）
+﻿# 交接文档（HANDOFF）
 
 > 这是**这个项目**的交接。通用协作协议在 `E:\Games\AGENTS.md`（跨项目），项目骨架在 `E:\Games\` 根目录。
 > 每次工作结束更新这里：做完什么 / 为什么 / 卡在哪 / 下次从哪开始。
@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**224 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**232 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -156,6 +156,16 @@ python -B tools/check_content.py                    # 数据体检
 | `engine/summon.py` | 召唤物"凭空出现"也算进入光环；地块不挡召唤点 |
 | `data/units/*_field.json` | 三个地块模板改用 `auras`，效果加 `"refresh": true` |
 | `tests/test_aura_turn.py` | 12 条回合/顺序 + **6 条进入光环**测试 |
+
+再按 §7.9 做掉第 1 步（统一死亡出口 + `on_death`）：
+
+| 文件 | 改动 |
+|---|---|
+| `engine/death.py`（新） | `kill(state, unit, book, rng, templates)`：先跑 `on_death`，再处理遗体——**地块 → `despawn()`，战斗员 → `incapacitate()`**；幂等 |
+| `engine/unit.py` | `Unit.on_death` / `UnitTemplate.on_death`（和标签钩子同一套 op），进存档 |
+| `engine/checks.py` | 斩杀成功后不再直接 `incapacitate`，改调 `death.kill()` |
+| `engine/effects.py` | 去掉 `summon` op 的重复日志（`summon.spawn` 自己会写） |
+| `tests/test_death.py`（新，8 条） | 无 on_death 的行为不变、on_death 先于遗体处理、幂等、自删、地块走 despawn、清 turn_order、毁坏后召唤继任者、death_check 全链路 |
 
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
@@ -390,7 +400,7 @@ python -B tools/check_content.py                    # 数据体检
 没有胜利条件类型、没有回合上限、没有"守住某点"。现在唯一的玩法是清场。
 要不要做、做哪种，都是玩法决定，先记在这里。
 
-### 7.8 地块标签 vs 区域单位（**结构问题，未决**）
+### 7.8 地块标签 vs 区域单位（**2026-12-08 已定方向，实施中**）
 
 同一件事现在有两套实现：
 
@@ -430,6 +440,54 @@ python -B tools/check_content.py                    # 数据体检
 `play.py` 立刻打印「你输了 —— 红方全灭」，`view.py` 在棋盘中央挂横幅并停止接受操作。
 
 ---
+
+### 7.9 地块 = 会被打坏的耐久单位（**2026-12-08 定，进行中**）
+
+**目标**：把"反应链"换成"护甲/免疫 + 伤害积累 + 斩杀（毁坏）"，地块和士兵共用同一套死亡规则。
+
+已确认的三个决定：
+
+| # | 决定 | 值 |
+|---|---|---|
+| 1 | **"点燃" = 把油污打坏**（不再有"一碰就变"的反应） | 火把油污打坏 → `on_death` 里 summon 燃烧地表 |
+| 2 | **克制表**（火地块） | 火 ×0（免疫）／冰 ×2.0／土=physical ×1.0 |
+| 3 | **地块耐久** | `resist: 40`（占位，后面统一调） |
+
+复用（不用新造）：
+
+| 能力 | 现成实现 |
+|---|---|
+| 克制/抵抗/**免疫** | 标签 + `on_incoming_skill` + `param_mul` + `when.damage_type`；`construct` 已有 `mind ×0` 的真免疫先例 |
+| 耐久与毁坏判定 | `Unit.resist` + `checks.death_probability`（`p = D/100 × 2^(−R/50)`） |
+| 生成/销毁 | `summon.spawn` / `despawn` |
+| 光环 | `Unit.auras`（进入即上标签、拥有者回合续期） |
+
+要新加的四样：
+
+1. **`on_death` 效果链** + 统一死亡出口 `kill()`（✅ **已完成 2026-12-08**，见 §2）
+2. **范围伤害选择器**（落点 + 半径，`units_within(kind=None)` 能选中地块；单体技能仍然点不到地块）
+3. **地块数据**：`resist: 40` + `fire_body` 标签 + `on_death`（熔岩 → 瓦砾）
+4. **反应链迁移**：油污→燃烧地表 改成死亡链，然后删 `cell_tag_add/remove`
+
+#### `on_death` 的形态
+
+和标签钩子同一套结构（就是一串 op），**不发明新语言**：
+
+```jsonc
+"on_death": [
+  { "op": "summon", "template": "rubble_tile", "at": "caster_cell" }
+]
+```
+
+死亡出口统一成：
+
+```
+death_check 成功 → death.kill(state, unit)
+                    ├─ 跑 on_death 效果链（可 summon / 上标签 / 打伤害）
+                    └─ 处理遗体：地块 → despawn()；战斗员 → incapacitate()
+```
+
+> **文档过期提醒**：HANDOFF §3 那句"亡灵怕火 ×0.5"与数据不符（`undead.json` 的 hooks 是空的），改文档时删掉。
 
 ## 8. 踩过的坑（别再踩）
 

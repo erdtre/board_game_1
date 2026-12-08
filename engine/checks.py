@@ -50,7 +50,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .effects import RULEBOOK, EffectContext
-from .journal import KIND_CHECK, KIND_SYSTEM
+from .journal import KIND_CHECK
 
 __all__ = [
     "CheckRule",
@@ -118,18 +118,10 @@ def _make_handler(rule: CheckRule):
         )
 
         if incapacitated:
-            cell = unit.cell
-            ctx.state.incapacitate(unit.id)
-            ctx.log(
-                kind=KIND_SYSTEM,
-                actor=unit.id,
-                action="incapacitate",
-                target=unit.id,
-                op="incapacitate",
-                before=cell,
-                after=None,
-                note=f"{unit.name or unit.id} 失去战斗能力，移出棋盘",
-            )
+            # 统一死亡出口：先跑 on_death，再处理遗体（战斗员失能 / 地块毁坏）
+            from .death import kill
+
+            kill(ctx.state, unit, ctx.book, rng=ctx.rng, templates=ctx.templates)
 
     return handler
 
