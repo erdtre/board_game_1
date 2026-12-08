@@ -113,8 +113,8 @@ class TestTerrainDeath(TerrainCase):
         self.cast(area_skill(dtype="frost", amount=20), "b")
 
         self.assertNotIn("lava1", self.state.units, "熔岩应当被毁坏")
-        spawned = [u for u in self.state.units.values() if u.template_id == "rubble_tile"]
-        self.assertEqual(len(spawned), 1, "on_death 应该留下一块瓦砾")
+        spawned = [u for u in self.state.units.values() if u.template_id == "rough_tile"]
+        self.assertEqual(len(spawned), 1, "on_death 应该留下一片难行地面（瓦砾）")
         self.assertEqual(spawned[0].cell, "b", "瓦砾出现在原地")
 
     def test_02_terrain_with_durability_survives_a_scratch(self) -> None:

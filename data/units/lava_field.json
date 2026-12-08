@@ -25,7 +25,7 @@
   "on_death": [
     {
       "op": "summon",
-      "template": "rubble_tile",
+      "template": "rough_tile",
       "at": "caster_cell",
       "side": "neutral"
     }
