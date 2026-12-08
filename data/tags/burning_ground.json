@@ -7,6 +7,9 @@
   "hooks": {
     "turn_start": [
       { "op": "damage_add", "type": "fire", "amount": 4 }
+    ],
+    "on_expire": [
+      { "op": "log", "text": "火熄了，烧过的地面凉下来" }
     ]
   },
   "reactions": [

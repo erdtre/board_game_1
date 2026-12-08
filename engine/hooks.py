@@ -27,7 +27,14 @@ from .state import GameState
 from .tags import TagBook
 from .unit import TagRef, Unit
 
-__all__ = ["run_turn_start", "run_turn_end", "run_expire", "run_unit_hooks", "run_cell_hooks"]
+__all__ = [
+    "run_turn_start",
+    "run_turn_end",
+    "run_expire",
+    "run_cell_expire",
+    "run_unit_hooks",
+    "run_cell_hooks",
+]
 
 
 def _run_one_tag(
@@ -194,4 +201,54 @@ def run_expire(
         ran += 1
         if not unit.standing:
             break
+    return ran
+
+
+def run_cell_expire(
+    state: GameState,
+    book: TagBook,
+    expired: dict[str, list[str]],
+    *,
+    rng: random.Random | None = None,
+) -> int:
+    """**地块标签**到期时的 `on_expire`，`expired` 来自 `state.tick_cell_tags()`。
+
+    对谁生效：站在那一格上的**每个角色**各跑一次（和 `run_cell_hooks` 的
+    turn_start 口径一致——"这块地发生的事，作用在站在上面的人身上"）。
+    没人站着就跑一次、`target_unit=None`：`log` 这类不依赖目标的 op 照常生效，
+    需要角色的 op 会由 `_require_unit` 记一条"效果落空"，不会崩。
+    """
+    ran = 0
+    for cell_id in sorted(expired):
+        for tag_id in sorted(expired[cell_id]):
+            tag_def = book.get(tag_id)
+            if tag_def is None:
+                continue
+            effects = tag_def.effects_at("on_expire")
+            if not effects:
+                continue
+            state.journal.add(
+                round_no=state.round_no,
+                kind=KIND_TURN,
+                target=cell_id,
+                op="on_expire",
+                note=f"地块标签 {tag_def.label or tag_id} 到期",
+                tag=tag_id,
+            )
+            occupants = [
+                u for u in state.units.values()
+                if u.standing and u.cell == cell_id
+            ]
+            for unit in occupants or [None]:
+                ctx = EffectContext(
+                    state=state,
+                    target_cell=cell_id,
+                    caster=unit,
+                    target_unit=unit,
+                    skill=None,
+                    book=book,
+                    rng=rng if rng is not None else random.Random(),
+                )
+                execute_effects(ctx, effects)
+                ran += 1
     return ran

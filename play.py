@@ -39,6 +39,7 @@ from engine.turn import (  # noqa: E402
     begin_round,
     begin_turn,
     current_unit,
+    end_round,
     end_turn,
     is_round_over,
 )
@@ -372,6 +373,9 @@ class Game:
             print("本轮还没走完，不能开新一轮。")
             return
         self.history.record(self.state)
+        # 先收尾上一轮：地块标签倒计时 -1 并跑 on_expire。漏了这步，
+        # 地块上的火/泥在真实对局里永远不会到期（只有测试里跑过 end_round）。
+        end_round(self.state, self.book)
         begin_round(self.state, rng=random.Random(), book=self.book)
         begin_turn(self.state, self.book)
         self.flush_log()

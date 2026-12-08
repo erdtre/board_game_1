@@ -314,7 +314,7 @@
 | 6 | `data/scenarios/demo1.json` 是 demo 的重复副本 | ⏳ 待确认后删 |
 | 7 | 备份文件名秒级时间戳，同秒覆盖 | ⏳ 加毫秒（3 行） |
 | 8 | 单位图只有 `skeleton.svg` | ⏳ C 批补占位图 |
-| 9 | 没有 `on_expire` 钩子（标签到期无法触发效果） | ✅ **已解决**：`HOOK_TIMINGS` 加 `on_expire` + `hooks.run_expire`；载体 `armored` 到期打「护甲碎裂」 |
+| 9 | 没有 `on_expire` 钩子（标签到期无法触发效果） | ✅ **已解决**：`HOOK_TIMINGS` 加 `on_expire`；**角色标签和地块标签都接上了**（`turn.end_turn` / `turn.end_round`），载体：`armored` 到期「护甲碎裂」、`burning_ground` 到期「火熄了」 |
 
 > **工具缺口（2026-12-08 发现）**：`tools/check_content.py` 只扫技能 effects 和模板的 `tag_ids`/`skill_ids`，
 > **不扫模板里的 `zone_effects`**。所以"孤儿标签"列表会把区域施加的 `burning`/`climbing` 也算进去；

@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**184 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**190 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 11｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -103,6 +103,19 @@ python -B tools/check_content.py                    # 数据体检
 | `tools/check_content.py` | `OP_SCHEMA` 补 `damage_remove`（否则体检报 W-PARAM） |
 | `tests/test_shield_heal.py`（新，16 条） | 到期触发/不触发、不乘层数、减总伤、不改负、两个技能 |
 
+再把 `on_expire` 补到**地块标签**（对称，2026-12-08）：
+
+| 文件 | 改动 |
+|---|---|
+| `engine/hooks.py` | 新增 `run_cell_expire()`：对站在该格的每个角色各跑一次；没人站着就跑一次、`target_unit=None` |
+| `engine/turn.py` | `end_round(state, book=None)` 在倒计时后跑地块标签的 `on_expire` |
+| `data/tags/burning_ground.json` | 载体：燃烧地表到期打「火熄了」 |
+| `play.py` / `view.py` | **接上 `end_round`**——原来界面从不调用它，地块标签在真实对局里永远不会到期（见 §8 ⑨） |
+| `tests/test_shield_heal.py` | 再 +6 条（占位/无人/多人/幂等/纯净模式/真实标签） |
+
+**现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
+要不要合并见 §7.8。
+
 ### 2026-12-06：连续坐标与区域（13 个提交）
 
 按时间顺序：
@@ -138,7 +151,7 @@ python -B tools/check_content.py                    # 数据体检
 | **AI 决策** | 每回合"能打就打伤害最高的，打不到就走近" | `engine/ai.take_turn()`；界面**不许**自己判断该打谁 |
 | 敌我关系 | `side` 不同即敌对，`neutral` 不参与 | `ai.enemies_of()` / `ai.is_ai_controlled()` |
 | **胜负** | 玩家视角：红方全灭=输，只剩红方=赢 | `factions.outcome(state)` → `"win"` / `"lose"` / `None` |
-| 标签到期 | `on_expire`（5 个时机之一，按 1 次结算不乘层数） | `hooks.run_expire()`，由 `turn.end_turn` 在 `tick_tags()` 之后调 |
+| 标签到期 | `on_expire`：**角色标签和地块标签都接上了**（按 1 次结算、不乘层数） | `hooks.run_expire()` / `hooks.run_cell_expire()`；角色走 `turn.end_turn`，地块走 `turn.end_round` |
 | 存档 | 整局快照（棋盘也写进去，自包含） | `GameState.save()` / `GameState.load()`；界面只负责调它和报错 |
 
 **单位换算**：`1 米 = 100 像素`（`geometry.PIXELS_PER_METER`）。地图坐标是像素，规则一律用米。
@@ -328,6 +341,20 @@ python -B tools/check_content.py                    # 数据体检
 没有胜利条件类型、没有回合上限、没有"守住某点"。现在唯一的玩法是清场。
 要不要做、做哪种，都是玩法决定，先记在这里。
 
+### 7.8 地块标签 vs 区域单位（**结构问题，未决**）
+
+同一件事现在有两套实现：
+
+| | 地块标签 `state.cell_tags` | 区域单位 `kind="zone"` |
+|---|---|---|
+| 挂在哪 | 具体的**格** | 棋盘上一个**点 + 半径** |
+| 结算 | 站上去的角色 `turn_start`；`end_round` 统一倒计时 | 每轮开场按先攻跑，对半径内的人挂标签 |
+| 谁在用 | `voronoi_map`（`demo` / `demo1`）：16 个格 | `field`：泥沼/熔岩/崖壁 |
+
+合并方向只能是"地块标签 → 单位"（反过来等于把半径和每轮结算塞回标签）。
+但**前置条件是能运行时生成/销毁单位**（§7.6 第 7 项 `summon`），否则"一块地着火"没法表达。
+2026-12-08 决定：先补对称（已完成），合并等 `summon`。
+
 ---
 
 ### 6.4 红方全灭后对局不结束 —— **已解决（2026-12-08，D11）**
@@ -371,6 +398,11 @@ python -B tools/check_content.py                    # 数据体检
 `test_actions.TestCellReactions` 连放两次火焰箭，第一次把目标打死了，第二次就报"目标类型不符"，
 大约 1/8 的概率挂。这类测试测的是别的东西（地块反应），把目标抗性拉满（`Stat(1000)`）就稳定了。
 **以后写"多回合/多次施法"的测试，先问一句：这个目标会不会中途死掉？**
+
+**⑨ `end_round()` 一直没被界面调用。** 2026-12-08 发现的：地块标签的倒计时写在 `end_round` 里，
+但 `play.py` / `view.py` 开新一轮时都是直接 `begin_round`，于是 `demo` 地图上的火/泥在真实对局里
+**永远不会到期**（只有测试里跑到过）。已接上。教训：**"引擎里有"不等于"游戏里会发生"**——
+加完一个机制，要在界面里真的看一眼，别只看单测绿。
 
 ---
 

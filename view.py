@@ -51,6 +51,7 @@ from engine.turn import (  # noqa: E402
     begin_round,
     begin_turn,
     current_unit,
+    end_round,
     end_turn,
     is_round_over,
 )
@@ -248,6 +249,7 @@ class View:
         end_turn(self.state, self.book)
         nxt = begin_turn(self.state, self.book)
         if nxt is None and is_round_over(self.state):
+            end_round(self.state, self.book)   # 地块标签倒计时 + on_expire
             begin_round(self.state, rng=random.Random(), book=self.book)
             begin_turn(self.state, self.book)
         self.run_ai_turns()
@@ -277,6 +279,7 @@ class View:
             end_turn(self.state, self.book)
             nxt = begin_turn(self.state, self.book)
             if nxt is None and is_round_over(self.state):
+                end_round(self.state, self.book)   # 地块标签倒计时 + on_expire
                 begin_round(self.state, rng=random.Random(), book=self.book)
                 begin_turn(self.state, self.book)
 
