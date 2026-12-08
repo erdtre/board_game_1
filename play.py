@@ -28,6 +28,8 @@ if str(ROOT) not in sys.path:
 
 from engine import actions  # noqa: E402
 from engine import ai  # noqa: E402
+from engine.effects import EffectError  # noqa: E402
+from engine.summon import SummonError  # noqa: E402
 from engine.checks import death_probability  # noqa: E402
 from engine.factions import outcome  # noqa: E402
 from engine.geometry import distance, meters  # noqa: E402
@@ -317,7 +319,7 @@ class Game:
         self.history.record(self.state)
         result = actions.move(self.state, unit.id, cell, book=self.book)
         if not result:
-            self.history.undo(self.state)
+            self.history.drop_last()
             print(f"走不了：{result.reason}")
             return
         self.flush_log()
@@ -334,16 +336,24 @@ class Game:
             print(f"{unit.name or unit.id} 没学 {skill_id}")
             return
         self.history.record(self.state)
-        result = actions.use_skill(
-            self.state,
-            unit.id,
-            skill,
-            cell,
-            rng=random.Random(),
-            book=self.book,
-        )
+        try:
+            result = actions.use_skill(
+                self.state,
+                unit.id,
+                skill,
+                cell,
+                rng=random.Random(),
+                book=self.book,
+                templates=self.templates,
+            )
+        except (EffectError, SummonError) as exc:
+            # 效果链执行到一半炸了（模板不存在、召唤点被占…）：行动力已经扣过，
+            # 必须真的回到快照，否则就是"花了 3AP 什么都没发生"
+            self._rollback()
+            print(f"打不出去：{exc}")
+            return
         if not result:
-            self.history.undo(self.state)
+            self.history.drop_last()   # 规则拒绝，状态没变：丢掉这个多余的撤销点
             print(f"打不出去：{result.reason}")
             return
         self.flush_log()
@@ -406,6 +416,16 @@ class Game:
             if current_unit(self.state) is None and is_round_over(self.state):
                 print("本轮结束。输入 r 开始下一轮。")
                 return
+
+    def _rollback(self) -> None:
+        """退回上一次 `history.record()` 的快照。
+
+        注意 `History.undo()` 是"返回旧状态"，不会原地改——所以必须赋回 `self.state`。
+        """
+        previous = self.history.undo(self.state)
+        if previous is not None:
+            self.state = previous
+            self._log_seen = len(self.state.journal.entries)
 
     def do_undo(self) -> None:
         previous = self.history.undo(self.state)

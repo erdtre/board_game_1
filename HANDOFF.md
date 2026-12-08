@@ -6,8 +6,8 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**190 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
-- 规模：143 个受版本管理的文件｜技能 11｜标签 48｜单位模板 9｜地图 3｜场景 3
+- 测试：**206 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
 
@@ -113,6 +113,19 @@ python -B tools/check_content.py                    # 数据体检
 | `play.py` / `view.py` | **接上 `end_round`**——原来界面从不调用它，地块标签在真实对局里永远不会到期（见 §8 ⑨） |
 | `tests/test_shield_heal.py` | 再 +6 条（占位/无人/多人/幂等/纯净模式/真实标签） |
 
+再做 §7.6 第 7 项（`summon` / `despawn`）：
+
+| 文件 | 改动 |
+|---|---|
+| `engine/summon.py`（新） | `spawn()`（落点 + `MIN_UNIT_GAP` 检查 + 日志，**不进本轮顺序**）、`despawn()`（删单位、清 `turn_order`、修 `turn_index`） |
+| `engine/geometry.py` | `MIN_UNIT_GAP` 挪到这里（`summon` 要用，而它不能 import `actions`，否则成环）；`actions` 转发保持老名字可用 |
+| `engine/effects.py` | `EffectContext.templates`；新 op `summon`（`template`/`side`/`at`/`offset`）和 `despawn`（`target`） |
+| `engine/actions.py` | `use_skill(..., templates=...)` |
+| `data/skills/raise_dead.json`（新） | 「亡者复生」3AP，在自己身边 0.8 米处召一个骷髅兵 |
+| `play.py` / `view.py` | 传 `templates`；捕获 `EffectError`/`SummonError` 并**回滚**（原来失败时只 `history.undo()` 但没赋回 `self.state`，等于没回滚——顺带修了，见 §8 ⑩） |
+| `tools/check_content.py` | `OP_SCHEMA` 补 `summon`/`despawn` |
+| `tests/test_summon.py`（新，16 条） | 生成/间距/不插队/离场清索引/召唤技能/无模板报错 |
+
 **现状说明**：`地块标签` 和 `区域单位` 仍然是**两套并行实现**（`demo` 用格标签、`field` 用区域单位），
 要不要合并见 §7.8。
 
@@ -153,6 +166,7 @@ python -B tools/check_content.py                    # 数据体检
 | **胜负** | 玩家视角：红方全灭=输，只剩红方=赢 | `factions.outcome(state)` → `"win"` / `"lose"` / `None` |
 | 标签到期 | `on_expire`：**角色标签和地块标签都接上了**（按 1 次结算、不乘层数） | `hooks.run_expire()` / `hooks.run_cell_expire()`；角色走 `turn.end_turn`，地块走 `turn.end_round` |
 | 存档 | 整局快照（棋盘也写进去，自包含） | `GameState.save()` / `GameState.load()`；界面只负责调它和报错 |
+| 运行时增删单位 | 召唤 / 离场 | `summon.spawn()` / `summon.despawn()`；`despawn` 会同时清 `turn_order` 并修正 `turn_index` |
 
 **单位换算**：`1 米 = 100 像素`（`geometry.PIXELS_PER_METER`）。地图坐标是像素，规则一律用米。
 
@@ -329,7 +343,7 @@ python -B tools/check_content.py                    # 数据体检
 | 4 | "减总伤" op | ✅ **已完成（2026-12-08）** | 新 op `damage_remove`：不写 `type` 就从积累最多的类型开始扣；载体：「治疗术」减 8 点总伤 |
 | 5 | 范围效果（AoE） | **构思** | ⚠️ **没有格子了**，"目标格+相邻格"的说法作废（GAP-05）。要重新定义"落点 + 半径 R 米内的单位"，实现上可复用 `zones.units_within`，缺的是**单位选择器**和"落点"这个输入 |
 | 6 | `knockback`（推击） | **构思** | 连续坐标下 = 沿施法方向把目标推后 N 米；用 `move_to` 校验（含 0.7 米最小间距），推不动要**明确失败**，不能穿模 |
-| 7 | `summon`（召唤） | **构思** | 需要在任意点放一个新单位：`state.place()` 只认格 id，得先算最近格再设 `unit.pos` |
+| 7 | `summon`（召唤） | ✅ **已完成（2026-12-08）** | `engine/summon.py` 的 `spawn/despawn` + op `summon`/`despawn`；召唤物**本轮不插队**，下一轮 `begin_round` 才排进去。载体技能「亡者复生」`raise_dead`（还没挂到任何单位上） |
 | 8 | 图形界面 7 条 | **先不管** | 清单见 §6.1 |
 
 **建议顺序**（仅供参考，顺序由你定）：~~1~~（已完成）→ 2 → 4（小、不碰规则结构、各自带单测）
@@ -403,6 +417,11 @@ python -B tools/check_content.py                    # 数据体检
 但 `play.py` / `view.py` 开新一轮时都是直接 `begin_round`，于是 `demo` 地图上的火/泥在真实对局里
 **永远不会到期**（只有测试里跑到过）。已接上。教训：**"引擎里有"不等于"游戏里会发生"**——
 加完一个机制，要在界面里真的看一眼，别只看单测绿。
+
+**⑩ `History.undo()` 是"返回旧状态"，不是"原地回滚"。** 2026-12-08 发现 `play.py` 的失败分支写成
+`self.history.undo(self.state)` 却**没赋回** `self.state`——等于什么都没回滚，还白白弹掉一个撤销点。
+正确写法：规则拒绝用 `history.drop_last()`（状态没变，丢掉多余快照）；执行到一半抛异常用
+`self.state = history.undo(self.state)`。
 
 ---
 

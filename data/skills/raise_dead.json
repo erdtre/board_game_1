@@ -1,0 +1,26 @@
+{
+  "id": "raise_dead",
+  "name": "亡者复生",
+  "tag_ids": [
+    "mind"
+  ],
+  "ap_cost": 3,
+  "target_kinds": [
+    "self",
+    "empty"
+  ],
+  "range": 1,
+  "effects": [
+    {
+      "op": "summon",
+      "template": "skeleton",
+      "side": "caster",
+      "at": "target_cell",
+      "offset": [
+        0.8,
+        0.0
+      ]
+    }
+  ],
+  "desc": "在施法者身边唤起一个骷髅兵（同阵营）。它下一轮才会进入行动顺序；如果那个位置已经有人，召唤失败。"
+}

@@ -40,13 +40,16 @@ if str(ROOT) not in sys.path:
 
 from engine import actions  # noqa: E402
 from engine import ai  # noqa: E402
+from engine.effects import EffectError  # noqa: E402
 from engine.factions import outcome  # noqa: E402
 from engine.geometry import unit_xy  # noqa: E402
 from engine.preview import skill_preview  # noqa: E402
 from engine.scenario import load_scenario  # noqa: E402
 from engine.skill import load_skills  # noqa: E402
 from engine.state import GameState  # noqa: E402
+from engine.summon import SummonError  # noqa: E402
 from engine.tags import load_tags  # noqa: E402
+from engine.unit import load_templates  # noqa: E402
 from engine.turn import (  # noqa: E402
     begin_round,
     begin_turn,
@@ -88,6 +91,7 @@ class View:
         self.scenario = scenario
         self.skills = load_skills(DATA / "skills")
         self.book = load_tags(DATA / "tags")
+        self.templates = load_templates(DATA / "units")
         self.state = load_scenario(DATA / "scenarios" / f"{scenario}.json", DATA)
         begin_round(self.state, rng=random.Random(), book=self.book)
         begin_turn(self.state, self.book)
@@ -222,10 +226,18 @@ class View:
         if not preview.ok:
             self.say(preview.reason)
             return
-        result = actions.use_skill(
-            self.state, unit.id, skill, target.cell, book=self.book
-        )
+        snapshot = self.state.to_dict()   # 视图没有 History，就地留一份快照做回滚
+        try:
+            result = actions.use_skill(
+                self.state, unit.id, skill, target.cell,
+                book=self.book, templates=self.templates,
+            )
+        except (EffectError, SummonError) as exc:
+            self.state = GameState.from_dict(snapshot)
+            self.say(f"打不出去：{exc}")
+            return
         if not result:
+            self.state = GameState.from_dict(snapshot)
             self.say(result.reason)
             return
         self.say(

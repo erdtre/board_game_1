@@ -76,6 +76,11 @@ def compute_neighbors(cells: Iterable[dict[str, Any]], tol: float = 8.0) -> dict
 # 近战半径 1.5 米刚好够得着邻格。**这是唯一需要按地图尺度调整的常数。**
 PIXELS_PER_METER = 100.0
 
+# 两个单位中心的最小间距（米）：再近就算重叠。
+# 放在这里而不是 actions.py，是因为 `summon.spawn()` 也要用它，而 summon 不能
+# 反过来 import actions（actions → effects → summon 会成环）。
+MIN_UNIT_GAP = 0.7
+
 
 def distance(a, b) -> float:
     """两点的直线距离（地图单位 / 像素）。"""

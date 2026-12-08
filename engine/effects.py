@@ -22,12 +22,13 @@ import random
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+from .geometry import cell_xy
 from .journal import KIND_CHECK, KIND_EFFECT, KIND_SYSTEM
 from .modifiers import apply_modifiers, collect_modifiers, condition_matches
 from .skill import Skill
 from .state import GameState
 from .tags import TagBook
-from .unit import Modifier, TagRef, Unit, apply_passive, clear_passive
+from .unit import Modifier, TagRef, Unit, UnitTemplate, apply_passive, clear_passive
 
 __all__ = [
     "EffectError",
@@ -64,6 +65,9 @@ class EffectContext:
         default_factory=lambda: RULEBOOK
     )
     book: TagBook | None = None
+    # 单位模板表（`{模板id: UnitTemplate}`）。只有 `summon` 用得上；
+    # 不给的话召唤类技能会显式报错，而不是悄悄什么都不做。
+    templates: dict[str, UnitTemplate] | None = None
     # 距离衰减后的威力系数（1.0 = 不衰减）。由 actions.use_skill 算好传进来，
     # op 自己不用关心距离，只按这个系数缩放。
     power_scale: float = 1.0
@@ -581,6 +585,85 @@ def _grant_skill(ctx: EffectContext, params: dict[str, Any]) -> None:
 # --------------------------------------------------------------------------- #
 # op：判定与杂项
 # --------------------------------------------------------------------------- #
+
+
+@register_op("summon")
+def _summon(ctx: EffectContext, params: dict[str, Any]) -> None:
+    """在落点上生成一个新单位。
+
+    参数：`template`（必填，`data/units/` 里的模板 id）、`side`（`"caster"` 或具体
+    阵营，默认 `caster`）、`at`（`target_cell` / `caster_cell`）、`offset`（米，可选）。
+
+    失败一律 `EffectError`：模板表没传、模板不存在、落点被人占着。界面要接住它并
+    显示给玩家——"花了 3AP 什么都没发生"是最难查的那种问题。
+    """
+    from . import summon as summon_mod  # 局部导入，避免 effects ↔ summon 顶层成环
+
+    template_id = _require_param(params, "template", "summon")
+    if ctx.templates is None:
+        raise EffectError(
+            "summon 需要模板表，调用方要传 templates=load_templates(data/units)"
+        )
+    template = ctx.templates.get(template_id)
+    if template is None:
+        raise EffectError(f"模板 {template_id!r} 不存在（检查 data/units/）")
+
+    side = str(params.get("side", "caster"))
+    if side == "caster":
+        if ctx.caster is None:
+            raise EffectError("summon 写的是 side='caster'，但没有施法者")
+        side = ctx.caster.side
+
+    at = str(params.get("at", "target_cell"))
+    if at == "caster_cell":
+        if ctx.caster is None or ctx.caster.cell is None:
+            raise EffectError("summon 写的是 at='caster_cell'，但施法者不在棋盘上")
+        cell_id = ctx.caster.cell
+    else:
+        cell_id = ctx.target_cell
+
+    offset = params.get("offset") or (0.0, 0.0)
+    base = cell_xy(ctx.state.board, cell_id)
+    pos = (base[0] + float(offset[0]), base[1] + float(offset[1]))
+    ignore = (ctx.caster,) if ctx.caster is not None else ()
+    unit = summon_mod.spawn(
+        ctx.state, template, cell_id, side=side, pos=pos, ignore=ignore
+    )
+    ctx.log(
+        kind=KIND_SYSTEM,
+        actor=ctx.caster_name,
+        action=ctx.skill_name,
+        target=cell_id,
+        op="summon",
+        after=unit.id,
+        note=f"{ctx.caster_name} 召唤出 {unit.name or unit.id}（{side}）",
+    )
+
+
+@register_op("despawn")
+def _despawn(ctx: EffectContext, params: dict[str, Any]) -> None:
+    """把单位从棋盘上彻底删掉（不是"失去战斗能力"）。
+
+    `target`：`"target"`（默认，技能目标）或 `"caster"`（也用来写"召唤物到点自毁"）。
+
+    ⚠️ 删掉之后这个单位就不在 `state.units` 里了，后面**不要再引用它**——
+    所以约定：`despawn` 写在一个效果链的**最后**。
+    """
+    from . import summon as summon_mod
+
+    who = str(params.get("target", "target"))
+    unit = ctx.caster if who == "caster" else ctx.target_unit
+    if unit is None:
+        ctx.log(
+            kind=KIND_SYSTEM,
+            actor=ctx.caster_name,
+            action=ctx.skill_name,
+            target=ctx.target_cell,
+            op="despawn",
+            note="没有可离场的单位（目标为空）",
+        )
+        return
+    summon_mod.despawn(ctx.state, unit.id)
 
 
 @register_op("death_check")

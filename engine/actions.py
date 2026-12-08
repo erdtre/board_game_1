@@ -22,15 +22,19 @@ from .effects import EffectContext, execute_effects
 from .journal import KIND_ACTION
 import math
 
-from .geometry import PIXELS_PER_METER, unit_xy
+from .geometry import MIN_UNIT_GAP, PIXELS_PER_METER, unit_xy
 from .skill import Skill, check_target, distance_m
 from .state import GameState
 from .tags import ACTION_COST_ADD_CAP, TagBook, action_cost_add_of
-from .unit import Unit
+from .unit import Unit, UnitTemplate
 
+# 两个单位中心的最小间距（米）：再近就算重叠。
+# 定义在 geometry（`summon.py` 也要用，而 summon 不能反过来 import 本模块），
+# 这里只是转发，让 `actions.MIN_UNIT_GAP` 这个老名字继续可用。
 __all__ = [
     "ActionResult",
     "MOVE_COST_ADD_CAP",
+    "MIN_UNIT_GAP",
     "move",
     "use_skill",
     "move_cost",
@@ -38,8 +42,9 @@ __all__ = [
     "move_to",
 ]
 
-# 两个单位中心的最小间距（米）：再近就算重叠
-MIN_UNIT_GAP = 0.7
+# 两个单位中心的最小间距（米）：再近就算重叠。
+# 定义在 geometry（`summon.py` 也要用，且不能反过来 import 本模块），这里只做转发，
+# 保持 `actions.MIN_UNIT_GAP` 这个老名字还能用。
 
 # 走一格**最多**比基础多花几点行动力。
 # 雪原（减速 +1、寒冷 +1）正好用满 → 3AP/格，这已经是"疼但还能走"的上限。
@@ -144,11 +149,13 @@ def use_skill(
     *,
     rng: random.Random | None = None,
     book: TagBook | None = None,
+    templates: dict[str, UnitTemplate] | None = None,
 ) -> ActionResult:
     """对 `target_cell` 施放技能。失败时状态完全不变。
 
     `book` 是标签定义表。给了它，目标身上的标签才能修正技能参数；
     不给就是"纯净模式"，只有技能本身的数值生效。
+    `templates` 是单位模板表，只有召唤类技能（`summon`）需要。
     """
     check = check_target(state, caster_id, skill, target_cell, book=book)
     if not check:
@@ -187,6 +194,7 @@ def use_skill(
         skill=skill,
         rng=rng if rng is not None else random.Random(),
         book=book,
+        templates=templates,
         power_scale=scale,
     )
     execute_effects(ctx, skill.effects)

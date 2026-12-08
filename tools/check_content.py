@@ -93,6 +93,8 @@ OP_SCHEMA: dict[str, dict[str, tuple[str, ...]]] = {
     "grant_skill": {"req": ("skill_id",), "opt": ()},
     "death_check": {"req": ("rule",), "opt": ()},
     "log": {"req": (), "opt": ("text",)},
+    "summon": {"req": ("template",), "opt": ("side", "at", "offset")},
+    "despawn": {"req": (), "opt": ("target",)},
 }
 
 DATA = ROOT / "data"
