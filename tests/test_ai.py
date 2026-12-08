@@ -167,3 +167,74 @@ class TestTakeTurn(AiCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestSmartAI(unittest.TestCase):
+    """2026-12-08：`_score` 改成 伤害×斩杀率；危险时先自保。"""
+
+    def setUp(self) -> None:
+        self.board = load_board(MAP_FILE)
+        self.tpl = load_template(TPL_FILE)
+        self.skills = load_skills(SKILL_DIR)
+        self.state = GameState(board=self.board)
+        self.state.round_no = 1
+        # AI：蓝方骷髅，站在 a
+        self.aiu = Unit.from_template(self.tpl, "ai1", side="blue", cell="a")
+        self.state.place(self.aiu, "a")
+        self.aiu.skill_ids = ["flame_bolt"]
+
+    def add(self, uid: str, cell: str, side: str = "red") -> Unit:
+        unit = Unit.from_template(self.tpl, uid, side=side, cell=cell)
+        self.state.place(unit, cell)
+        return unit
+
+    def test_01_prefers_kill_over_big_damage(self) -> None:
+        # 近处满血（伤害更高、斩杀率低） vs 远处残血（伤害略低、斩杀率高）
+        healthy = self.add("healthy", "b", "red")
+        dying = self.add("dying", "d", "red")
+        dying.pos = (6.5, 0.3)              # 6 米外：火焰箭衰减到 19.4
+        dying.add_damage("physical", 100)    # 残血：斩杀率约 60%
+
+        shot = ai.pick_shot(self.state, self.aiu, self.skills)
+
+        self.assertIsNotNone(shot)
+        self.assertEqual(shot.target.id, "dying", "伤害×斩杀率之后应该优先补刀")
+
+    def test_02_heals_itself_when_in_danger(self) -> None:
+        self.add("enemy", "b", "red")
+        self.aiu.skill_ids = ["flame_bolt", "heal_wounds"]
+        self.aiu.add_damage("physical", 60)   # 抗性 50 → 失能概率约 25%
+
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(3))
+
+        self.assertTrue(any("治疗术" in line for line in lines), lines)
+        self.assertLess(self.aiu.total_damage(None), 60, "治疗应该真的减伤")
+
+    def test_03_does_not_heal_when_safe(self) -> None:
+        self.add("enemy", "b", "red")
+        self.aiu.skill_ids = ["flame_bolt", "heal_wounds"]
+
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(3))
+
+        self.assertFalse(any("治疗术" in line for line in lines), lines)
+        self.assertTrue(any("火焰箭" in line for line in lines), lines)
+
+    def test_04_shields_when_in_danger(self) -> None:
+        self.add("enemy", "b", "red")
+        self.aiu.skill_ids = ["flame_bolt", "shield_wall"]
+        self.aiu.add_damage("physical", 60)
+
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(3))
+
+        self.assertTrue(any("盾墙" in line for line in lines), lines)
+        self.assertTrue(self.aiu.has_tag("armored"))
+
+    def test_05_does_not_shield_twice(self) -> None:
+        self.add("enemy", "b", "red")
+        self.aiu.skill_ids = ["flame_bolt", "shield_wall"]
+        self.aiu.add_damage("physical", 60)
+        from engine.actions import use_skill
+        use_skill(self.state, "ai1", self.skills["shield_wall"], "a")
+
+        lines = ai.take_turn(self.state, self.aiu, self.skills, rng=random.Random(3))
+
+        self.assertFalse(any("盾墙" in line for line in lines), "已经挂过护甲，不该再放")

@@ -29,22 +29,32 @@ import random
 from dataclasses import dataclass
 
 from . import actions
+from .checks import death_probability
+from .effects import EffectError
 from .factions import NEUTRAL_SIDE, PLAYER_SIDE
 from .geometry import unit_xy
 from .preview import skill_preview
-from .skill import Skill
+from .skill import Skill, check_target
+from .summon import SummonError
 from .tags import TagBook
 from .unit import Unit
 
 __all__ = [
     "PLAYER_SIDE",
-    "NEUTRAL_SIDE",
+    "KILL_CHANCE",
+    "DANGER_CHANCE",
     "Shot",
     "is_ai_controlled",
     "enemies_of",
     "nearest_enemy",
+    "self_care_skill",
     "take_turn",
 ]
+
+# 斩杀率到这个数就"先收人头"，别再去磨别人（0.8 = 基本确定能杀掉）
+KILL_CHANCE = 0.8
+# 自己的失能概率到这个数就考虑自保（治疗 / 上盾）
+DANGER_CHANCE = 0.25
 
 # 玩家控制的阵营 / 中立方都定义在 `factions` 里（单一事实源）：
 # 胜负判定（outcome）和 AI 归属（is_ai_controlled）必须说的是同一个 "red"。
@@ -105,8 +115,14 @@ class Shot:
 
 
 def _score(shot: Shot) -> tuple[float, float]:
-    """先看伤害，伤害一样再看斩杀率。故意简单——第一版只要"打得疼"。"""
-    return (shot.damage, shot.chance)
+    """期望收益：**伤害 × 斩杀率**（2026-12-08 改）。
+
+    第一版是 `(伤害, 斩杀率)` 的字典序——只看"打得疼"，所以 AI 会对着 5% 斩杀率的
+    满血目标一直磨，而放着旁边 60% 的残血不管。改成乘法后，"能收的人头"才值得优先。
+
+    平手时再比斩杀率（`Shot.chance`），保证同分情况下的选择是确定的。
+    """
+    return (shot.damage * shot.chance, shot.chance)
 
 
 def _damaging_skills(unit: Unit, skills: dict[str, Skill]) -> list[Skill]:
@@ -208,6 +224,72 @@ def step_toward(
     return None
 
 
+def self_care_skill(
+    state, unit: Unit, skills: dict[str, Skill], book: TagBook | None = None
+) -> Skill | None:
+    """现在值得给自己用的"保命技能"，没有就 None。
+
+    只认两种、都要求**目标是自己**（`target_kinds` 含 `self`）：
+    - **治疗**：效果里有 `damage_remove`，且身上确实有伤可治；
+    - **护盾/增益**：效果里有 `tag_add`，且那个标签现在**不在**身上（不然就是白放）。
+
+    这是"AI 会用盾墙/治疗术"的全部规则——不做取舍评分，只回答"有没有更该做的事"。
+    """
+    total = unit.total_damage(None)
+    for sid in unit.skill_ids:
+        skill = skills.get(sid)
+        if skill is None or not skill.allows("self"):
+            continue
+        if not check_target(state, unit.id, skill, unit.cell, book=book):
+            continue          # 行动力不足 / 目标不合法，直接跳过
+        for eff in skill.effects:
+            op = eff.get("op")
+            if op == "damage_remove" and total > 0:
+                return skill
+            if op == "tag_add":
+                tag_id = eff.get("tag")
+                if isinstance(tag_id, str) and not unit.has_tag(tag_id):
+                    return skill
+    return None
+
+
+def _cast(
+    state,
+    unit: Unit,
+    skill: Skill,
+    target: Unit,
+    book: TagBook | None,
+    templates: dict | None,
+    rng: random.Random | None,
+    shot: Shot | None,
+) -> tuple[list[str], bool]:
+    """放一个技能并返回（日志行, 是否成功）。
+
+    成功与否要回报给调用方：预判说能打、真打却失败，说明两套判断不一致，
+    应当停下来把原因说出来，而不是换个动作把日志糊过去。
+    """
+    name = unit.name or unit.id
+    label = skill.name or skill.id
+    if target.cell is None:
+        return [f"{name} 想用「{label}」，但目标不在棋盘上"], False
+    target_name = target.name or target.id
+    try:
+        result = actions.use_skill(
+            state, unit.id, skill, target.cell,
+            rng=rng, book=book, templates=templates,
+        )
+    except (EffectError, SummonError) as exc:
+        return [f"{name} 用「{label}」失败：{exc}"], False
+    if not result:
+        return [f"{name} 想用「{label}」打 {target_name}，却失败了：{result.reason}"], False
+    if shot is None:
+        return [f"{name} 用「{label}」（目标：{target_name}）"], True
+    return [
+        f"{name} 用「{label}」打 {target_name}："
+        f"约 {shot.damage:.1f} 伤害，斩杀率 {shot.chance:.1%}"
+    ], True
+
+
 def take_turn(
     state,
     unit: Unit,
@@ -236,24 +318,31 @@ def take_turn(
             break
 
         shot = pick_shot(state, unit, skills)
-        if shot is not None:
-            target_name = shot.target.name or shot.target.id
-            assert shot.target.cell is not None  # pick_shot 已过滤
-            result = actions.use_skill(
-                state, unit.id, shot.skill, shot.target.cell,
-                rng=rng, book=book, templates=templates,
-            )
-            if not result:
-                # 预判说能打、真打失败 = 两套判断不一致，要说出来而不是换个动作
-                lines.append(
-                    f"{name} 想用「{shot.skill.name or shot.skill.id}」打 {target_name}，"
-                    f"却失败了：{result.reason}"
-                )
+
+        # ① 能确定收人头 → 先收（"斩杀率够高"比"这一下打得疼"更值得）
+        if shot is not None and shot.chance >= KILL_CHANCE:
+            out, ok = _cast(state, unit, shot.skill, shot.target, book, templates, rng, shot)
+            lines.extend(out)
+            if not ok:
                 break
-            lines.append(
-                f"{name} 用「{shot.skill.name or shot.skill.id}」打 {target_name}："
-                f"约 {shot.damage:.1f} 伤害，斩杀率 {shot.chance:.1%}"
-            )
+            continue
+
+        # ② 自己快死了 → 先自保（治疗 / 上盾），这比再磨一刀更值
+        if death_probability(unit.total_damage(None), unit.resist.value) >= DANGER_CHANCE:
+            care = self_care_skill(state, unit, skills, book)
+            if care is not None:
+                out, ok = _cast(state, unit, care, unit, book, templates, rng, None)
+                lines.extend(out)
+                if not ok:
+                    break
+                continue
+
+        # ③ 有能打的就打
+        if shot is not None:
+            out, ok = _cast(state, unit, shot.skill, shot.target, book, templates, rng, shot)
+            lines.extend(out)
+            if not ok:
+                break
             continue
 
         enemy = nearest_enemy(state, unit)
