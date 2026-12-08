@@ -3,5 +3,10 @@
   "label": "护甲",
   "stackable": false,
   "duration_default": 2,
-  "passive_add": { "resist": 15 }
+  "passive_add": { "resist": 15 },
+  "hooks": {
+    "on_expire": [
+      { "op": "log", "text": "护甲碎裂，抗性回落" }
+    ]
+  }
 }

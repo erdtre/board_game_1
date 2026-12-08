@@ -1,0 +1,16 @@
+{
+  "id": "shield_wall",
+  "name": "盾墙",
+  "ap_cost": 2,
+  "target_kinds": [
+    "self"
+  ],
+  "range": 0,
+  "effects": [
+    {
+      "op": "tag_add",
+      "tag": "armored"
+    }
+  ],
+  "desc": "举盾护身：获得「护甲」（抗性 +15，2 回合），到期碎裂。"
+}

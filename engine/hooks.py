@@ -27,7 +27,7 @@ from .state import GameState
 from .tags import TagBook
 from .unit import TagRef, Unit
 
-__all__ = ["run_turn_start", "run_turn_end", "run_unit_hooks", "run_cell_hooks"]
+__all__ = ["run_turn_start", "run_turn_end", "run_expire", "run_unit_hooks", "run_cell_hooks"]
 
 
 def _run_one_tag(
@@ -144,3 +144,54 @@ def run_turn_end(
     if unit.cell is None:
         return
     run_unit_hooks(state, unit, book, "turn_end", rng=rng)
+
+
+def run_expire(
+    state: GameState,
+    unit: Unit,
+    book: TagBook,
+    expired_ids: Iterable[str],
+    *,
+    rng: random.Random | None = None,
+) -> int:
+    """标签**到期**时跑它的 `on_expire` 钩子，返回触发的标签数。
+
+    为什么不复用 `_run_one_tag`：那个要读 `TagRef`（层数、剩余回合），可是
+    `unit.tick_tags()` 是"先删后返回 id"，走到这里标签已经不在身上了。
+    所以到期按**一次**结算、不乘层数——层数已经随标签一起消失了。
+
+    被 `tag_remove` 主动移除的标签**不**走这里：那是"有人拿掉了"，不是"时间到了"。
+    """
+    ran = 0
+    for tag_id in sorted(set(expired_ids)):
+        if unit.cell is None:
+            break
+        tag_def = book.get(tag_id)
+        if tag_def is None:
+            continue
+        effects = tag_def.effects_at("on_expire")
+        if not effects:
+            continue
+        state.journal.add(
+            round_no=state.round_no,
+            kind=KIND_TURN,
+            actor=unit.id,
+            target=unit.cell,
+            op="on_expire",
+            note=f"标签 {tag_def.label or tag_id} 到期",
+            tag=tag_id,
+        )
+        ctx = EffectContext(
+            state=state,
+            target_cell=unit.cell,
+            caster=unit,
+            target_unit=unit,
+            skill=None,
+            book=book,
+            rng=rng if rng is not None else random.Random(),
+        )
+        execute_effects(ctx, effects)
+        ran += 1
+        if not unit.standing:
+            break
+    return ran

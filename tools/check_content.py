@@ -81,6 +81,7 @@ MODIFIER_OPS = ("param_add", "param_mul", "param_set")
 # 每个 op 的必需 / 可选参数。req 缺失 = ERR；出现表外键 = WARN（引擎会静默忽略）
 OP_SCHEMA: dict[str, dict[str, tuple[str, ...]]] = {
     "damage_add": {"req": ("type",), "opt": ("amount",)},
+    "damage_remove": {"req": (), "opt": ("amount", "type")},
     "resist_add": {"req": (), "opt": ("amount",)},
     "ap_add": {"req": (), "opt": ("amount",)},
     "stat_set": {"req": ("stat", "value"), "opt": ()},

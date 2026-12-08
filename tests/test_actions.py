@@ -20,7 +20,7 @@ from engine.effects import EffectContext, EffectError, execute_effects  # noqa: 
 from engine.skill import Skill, load_skills  # noqa: E402
 from engine.state import GameState  # noqa: E402
 from engine.tags import TagDef, load_tags  # noqa: E402
-from engine.unit import TagRef, Unit, load_template  # noqa: E402
+from engine.unit import Stat, TagRef, Unit, load_template  # noqa: E402
 
 MAP_FILE = ROOT / "data" / "maps" / "test_map.json"
 TPL_FILE = ROOT / "data" / "units" / "skeleton.json"
@@ -242,6 +242,9 @@ class TestCellReactions(ActionCase):
         super().setUp()
         self.book = load_tags(TAG_DIR)
         self.flame = self.skills["flame_bolt"]
+        # 这一组测的是"地块反应"，与生死无关。D10 之后 flame_bolt 会掷斩杀判定，
+        # 目标一旦被打死，第二次施法就报"目标类型不符"——把抗性拉满让它永远不死。
+        self.state.units["e1"].resist = Stat(1000.0)
 
     def cast(self, cell: str = "b"):
         return actions.use_skill(self.state, "u1", self.flame, cell, book=self.book)

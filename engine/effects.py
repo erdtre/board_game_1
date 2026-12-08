@@ -262,6 +262,57 @@ def _damage_add(ctx: EffectContext, params: dict[str, Any]) -> None:
     )
 
 
+@register_op("damage_remove")
+def _damage_remove(ctx: EffectContext, params: dict[str, Any]) -> None:
+    """减少伤害积累（治疗）。
+
+    和"负的 `damage_add`"的区别：那个必须写 `type`，一次只能治一种伤
+    （「包扎」只能减物理）；这里不写 `type` 就是**减总伤**——从积累最多的
+    类型开始扣，扣到够为止。被火 + 物理打残的人也能一次治回来。
+
+    写的 `type` 就只减那一类，用来做"只解火伤"这种针对性治疗。
+    """
+    unit = _require_unit(ctx, "damage_remove")
+    if unit is None:
+        return
+    amount = float(params.get("amount", 0))
+    if amount <= 0:
+        # 显式失败：写错成 0 或负数时，"治疗没效果"会让人以为是别处的 bug
+        raise EffectError(f"damage_remove 的 amount 必须大于 0，收到 {amount}（加伤害请用 damage_add）")
+
+    type_id = params.get("type")
+    if type_id:
+        pool = {type_id: unit.damage_of(type_id)}
+    else:
+        pool = {t: unit.damage_of(t) for t in unit.damage}
+
+    before = unit.total_damage(None)
+    left = amount
+    removed = 0.0
+    for t in sorted(pool, key=lambda k: -pool[k]):
+        if left <= 0:
+            break
+        take = min(pool[t], left)
+        if take <= 0:
+            continue
+        unit.add_damage(t, -take)      # Stat 自带下限 0，不会扣成负数
+        left -= take
+        removed += take
+    after = unit.total_damage(None)
+    ctx.log(
+        kind=KIND_EFFECT,
+        actor=ctx.caster_name,
+        action=ctx.skill_name,
+        target=unit.id,
+        op="damage_remove",
+        before=_num(before),
+        after=_num(after),
+        note=f"减少伤害积累 {_num(removed)}（{'总伤' if not type_id else type_id}）",
+        amount=_num(removed),
+        **({"type": type_id} if type_id else {}),
+    )
+
+
 @register_op("resist_add")
 def _resist_add(ctx: EffectContext, params: dict[str, Any]) -> None:
     unit = _require_unit(ctx, "resist_add")

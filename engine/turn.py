@@ -29,7 +29,7 @@ from __future__ import annotations
 
 import random
 
-from .hooks import run_turn_end, run_turn_start
+from .hooks import run_expire, run_turn_end, run_turn_start
 from .journal import KIND_TURN
 from .state import GameState, StateError
 from .tags import TagBook
@@ -237,6 +237,10 @@ def end_turn(
             run_turn_end(state, unit, book)
         # 倒计时：标签到期移除、数值修正器到期移除
         expired_tags = unit.tick_tags()
+        # 到期那一刻的钩子要在"标签已经摘掉"之后跑：它表达的是"这东西没了"，
+        # 所以效果里不能再指望身上还挂着这个标签（见 hooks.run_expire）
+        if book is not None and expired_tags:
+            run_expire(state, unit, book, expired_tags)
         expired_mods: list[str] = []
         for stat in (unit.resist, unit.initiative, unit.ap_max):
             expired_mods.extend(stat.tick())

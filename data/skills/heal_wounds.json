@@ -1,0 +1,20 @@
+{
+  "id": "heal_wounds",
+  "name": "治疗术",
+  "tag_ids": [
+    "restore"
+  ],
+  "ap_cost": 2,
+  "target_kinds": [
+    "self",
+    "other"
+  ],
+  "range": 1,
+  "effects": [
+    {
+      "op": "damage_remove",
+      "amount": 8
+    }
+  ],
+  "desc": "压下全身的伤：减少 8 点总伤害积累（不分类型）。可治自己或相邻的一个单位——引擎不区分敌我，点到谁治谁。"
+}

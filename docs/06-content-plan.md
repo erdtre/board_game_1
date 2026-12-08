@@ -11,13 +11,13 @@
 | 类别 | 数量 | 现有 id |
 |---|---|---|
 | 单位模板 | 9 | `skeleton` `civilian` `sword_shield` `spearman` `greatsword` `pyromancer` ＋ 3 个区域模板（`mud_field` `lava_field` `cliff_field`） |
-| 技能 | 9 | `execution_strike` `fire_slash` `flame_bolt` `lightning_bolt` `mind_crush` `self_mend` `flee` `spear_thrust` `great_slash` |
+| 技能 | 11 | `execution_strike` `fire_slash` `flame_bolt` `lightning_bolt` `mind_crush` `self_mend` `flee` `spear_thrust` `great_slash` `shield_wall` `heal_wounds` |
 | 伤害类型 | 6 在用 | `fire`(6 次) `physical`(6) `lightning`(1) `mind`(1) `poison`(1) `rout`(1)；登记但没人用：`frost` `holy` `shadow` |
 | 地形类型 | 10 | `grass` `river` `swamp` `hill` `forest` `stone` `snow` `sand` `lava` `ruins` |
 | 标签 | 48 | 其中 **18 个没有任何技能/模板引用**（见 §7 第 3 条） |
 | 判定口径 | 3 | `execution`（全部伤害）、`mind_shatter`（只看心灵）、`rout`（只看溃逃） |
-| 可用 op | 12 | `stat_set` `damage_add` `resist_add` `ap_add` `stat_modifier` `tag_add` `tag_remove` `cell_tag_add` `cell_tag_remove` `grant_skill` `death_check` `log` |
-| 钩子时机 | 4 | `turn_start`（角色/地块）、`turn_end`（角色）、`on_incoming_skill`、`on_outgoing_skill` |
+| 可用 op | 13 | `stat_set` `damage_add` `damage_remove` `resist_add` `ap_add` `stat_modifier` `tag_add` `tag_remove` `cell_tag_add` `cell_tag_remove` `grant_skill` `death_check` `log` |
+| 钩子时机 | 5 | `turn_start`（角色/地块）、`turn_end`（角色）、`on_incoming_skill`、`on_outgoing_skill`、`on_expire`（到期，按 1 次结算） |
 | 地块选择器 | 4 | `target_cell` / `self_cell` / `adjacent` / `range:n`（**只选格，不选单位**） |
 
 **关键结论（决定了下面怎么分批）**：
@@ -309,12 +309,12 @@
 | 1 | `tools/gen_map.py` 硬编码地形表 | ✅ 已改成读 `terrains.json` |
 | 2 | `forest` 林地一个标签都没有 | 你定了"林荫不做"，保持空白 |
 | 3 | **18 个孤儿标签**：没有任何技能/模板引用的标签 | ⏳ **C 批解决**（写"施加类"技能）。其中 `burning`/`climbing` 其实由区域每轮施加（`field` 场景日志可见），玩家碰得到，所以"真的没人用"是 16 个 |
-| 4 | `self_mend` 只减**物理**积累，被火打满一身火伤治不了 | 🔨 **已排期：做**（2026-12-08 定，要"减总伤" op） |
+| 4 | `self_mend` 只减**物理**积累，被火打满一身火伤治不了 | ✅ **已解决**：新 op `damage_remove`（减总伤）+「治疗术」 |
 | 5 | 治疗量 5 对 15–20 的伤害太低 | ⏳ D 批调参 |
 | 6 | `data/scenarios/demo1.json` 是 demo 的重复副本 | ⏳ 待确认后删 |
 | 7 | 备份文件名秒级时间戳，同秒覆盖 | ⏳ 加毫秒（3 行） |
 | 8 | 单位图只有 `skeleton.svg` | ⏳ C 批补占位图 |
-| 9 | 没有 `on_expire` 钩子（标签到期无法触发效果） | 🔨 **已排期：做**（2026-12-08 定） |
+| 9 | 没有 `on_expire` 钩子（标签到期无法触发效果） | ✅ **已解决**：`HOOK_TIMINGS` 加 `on_expire` + `hooks.run_expire`；载体 `armored` 到期打「护甲碎裂」 |
 
 > **工具缺口（2026-12-08 发现）**：`tools/check_content.py` 只扫技能 effects 和模板的 `tag_ids`/`skill_ids`，
 > **不扫模板里的 `zone_effects`**。所以"孤儿标签"列表会把区域施加的 `burning`/`climbing` 也算进去；

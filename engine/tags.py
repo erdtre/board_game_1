@@ -8,11 +8,14 @@
 同一个 id 两边都要有。定义缺失时不会崩，但会在日志里留一条明确的警告——
 因为游戏跑起来之后才发现少一个 json，比加载时就报错更难查。
 
-钩子目前三种
+钩子目前四种
 ------------
 - `turn_start`：角色自己的回合开始（持续伤害在这里掉血）
 - `turn_end`：角色自己的回合结束（结算后倒计时 -1）
 - `on_incoming_skill`：被技能命中时修正技能参数（P5-b 才接）
+- `on_expire`：**标签到期**的那一刻（`turn.end_turn` 倒计时归零后触发，
+  按 1 次结算，不乘层数）。注意它和 `tag_remove` 不同：被主动移除不算到期，
+  所以不会触发——"到期"是时间到了，"移除"是有人把它拿掉了。
 
 钩子内容是一串普通 op，和技能的 `effects` 是同一种东西，所以执行器只有一套。
 """
@@ -35,7 +38,7 @@ __all__ = [
     "load_tags",
 ]
 
-HOOK_TIMINGS = ("turn_start", "turn_end", "on_incoming_skill", "on_outgoing_skill")
+HOOK_TIMINGS = ("turn_start", "turn_end", "on_incoming_skill", "on_outgoing_skill", "on_expire")
 
 # 标签能把"一次行动"加价到最多多少点（技能和移动共用这个上限）。
 # 不封顶的话，「寒冷」叠几层就能让 5AP 的单位一回合什么都做不了。

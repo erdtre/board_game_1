@@ -6,8 +6,8 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**168 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
-- 规模：143 个受版本管理的文件｜技能 9｜标签 48｜单位模板 9｜地图 3｜场景 3
+- 测试：**184 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 规模：143 个受版本管理的文件｜技能 11｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
 
@@ -88,6 +88,21 @@ python -B tools/check_content.py                    # 数据体检
 > 测试目录为什么不用 `tempfile`：本机沙箱不允许在 DSH 临时目录里建子目录、也删不掉（`WinError 5`），
 > 所以测试借用工作区的 `save/_test_tmp/`，跑完删除。
 
+接着做 §7.6 的第 2、4 项，各配一个技能：
+
+| 文件 | 改动 |
+|---|---|
+| `engine/tags.py` | `HOOK_TIMINGS` 加 `on_expire`；写明"到期 ≠ 被移除" |
+| `engine/hooks.py` | 新增 `run_expire()`：到期按 **1 次**结算（层数已随标签消失），不乘层数 |
+| `engine/turn.py` | `end_turn` 在 `tick_tags()` 之后调 `run_expire` |
+| `engine/effects.py` | 新 op `damage_remove`：不写 `type` 就减**总伤**（从积累最多的类型开始扣） |
+| `data/skills/shield_wall.json`（新） | 「盾墙」2AP，自己 → `armored`（抗性 +15 / 2 回合） |
+| `data/skills/heal_wounds.json`（新） | 「治疗术」2AP，自己或相邻一个单位 → 减 8 点总伤害积累 |
+| `data/tags/armored.json` | 加 `on_expire`：`log`「护甲碎裂，抗性回落」 |
+| `data/units/sword_shield.json`、`data/scenarios/field.json` | r1 的技能表加这两招（不然玩家在 `field` 里按不出来） |
+| `tools/check_content.py` | `OP_SCHEMA` 补 `damage_remove`（否则体检报 W-PARAM） |
+| `tests/test_shield_heal.py`（新，16 条） | 到期触发/不触发、不乘层数、减总伤、不改负、两个技能 |
+
 ### 2026-12-06：连续坐标与区域（13 个提交）
 
 按时间顺序：
@@ -123,6 +138,7 @@ python -B tools/check_content.py                    # 数据体检
 | **AI 决策** | 每回合"能打就打伤害最高的，打不到就走近" | `engine/ai.take_turn()`；界面**不许**自己判断该打谁 |
 | 敌我关系 | `side` 不同即敌对，`neutral` 不参与 | `ai.enemies_of()` / `ai.is_ai_controlled()` |
 | **胜负** | 玩家视角：红方全灭=输，只剩红方=赢 | `factions.outcome(state)` → `"win"` / `"lose"` / `None` |
+| 标签到期 | `on_expire`（5 个时机之一，按 1 次结算不乘层数） | `hooks.run_expire()`，由 `turn.end_turn` 在 `tick_tags()` 之后调 |
 | 存档 | 整局快照（棋盘也写进去，自包含） | `GameState.save()` / `GameState.load()`；界面只负责调它和报错 |
 
 **单位换算**：`1 米 = 100 像素`（`geometry.PIXELS_PER_METER`）。地图坐标是像素，规则一律用米。
@@ -203,6 +219,13 @@ python -B tools/check_content.py                    # 数据体检
 | 泥沼（D5） | 4 m | 挂「减速」`slowed` |
 | 熔岩地带（F6） | 3 m | 挂「灼烧」`burning`（每回合 3 点火焰） |
 | 崖壁（G5） | 3.5 m | 挂「攀爬中」`climbing`（每米 3 AP，出手 ×0.6） |
+
+### 2026-12-08 新增的两个技能（数值都是**占位**，可直接改 JSON）
+
+| 技能 | AP | 目标 | 效果 | 定位 |
+|---|---|---|---|---|
+| 盾墙 `shield_wall` | 2 | 自己 | 挂 `armored`：抗性 **+15**，持续 **2 回合**，到期记「护甲碎裂」 | 换一回合硬度，用来熬过对面的爆发 |
+| 治疗术 `heal_wounds` | 2 | 自己 / 相邻 1 个 | **减 8 点总伤害积累**（不分类型） | 比「包扎」（5 点、只减物理）强，代价是 2AP |
 
 ---
 
@@ -288,9 +311,9 @@ python -B tools/check_content.py                    # 数据体检
 | # | 部件 | 状态 | 说明 / 动手前要回答的问题 |
 |---|---|---|---|
 | 1 | 存档 / 读档接进界面 | ✅ **已完成（2026-12-08）** | 文本界面 `save [名字]` / `load [名字]`（默认 `quick`）；图形界面 **F5 存 / F9 读**（单槽位）。`GameState.save/load` 原本就有，这次是接线 + 10 条测试 |
-| 2 | `on_expire` 钩子 | **做** | 标签到期时触发效果；`tags.HOOK_TIMINGS` 现在只有 4 个时机 |
+| 2 | `on_expire` 钩子 | ✅ **已完成（2026-12-08）** | 标签到期时跑 `on_expire`（按 1 次结算、不乘层数）；"被 `tag_remove` 移除"不算到期。载体：`armored` 到期打「护甲碎裂」日志 |
 | 3 | 回合跳过（定身） | ✅ **已定，不做**（OQ-21） | 只用 `ap_add` 把行动力扣到 0：被定身者回合开始的灼烧照常结算。**"整回合跳过"明确不做** |
-| 4 | "减总伤" op | **做** | `self_mend` 只减物理积累，被火/雷打满治不了 |
+| 4 | "减总伤" op | ✅ **已完成（2026-12-08）** | 新 op `damage_remove`：不写 `type` 就从积累最多的类型开始扣；载体：「治疗术」减 8 点总伤 |
 | 5 | 范围效果（AoE） | **构思** | ⚠️ **没有格子了**，"目标格+相邻格"的说法作废（GAP-05）。要重新定义"落点 + 半径 R 米内的单位"，实现上可复用 `zones.units_within`，缺的是**单位选择器**和"落点"这个输入 |
 | 6 | `knockback`（推击） | **构思** | 连续坐标下 = 沿施法方向把目标推后 N 米；用 `move_to` 校验（含 0.7 米最小间距），推不动要**明确失败**，不能穿模 |
 | 7 | `summon`（召唤） | **构思** | 需要在任意点放一个新单位：`state.place()` 只认格 id，得先算最近格再设 `unit.pos` |
@@ -343,6 +366,11 @@ python -B tools/check_content.py                    # 数据体检
 **⑦ 连续坐标上的走位，别用"比例"随手除。** 我从"剩余距离/总距离"当作推进比例，
 结果把单位送到了敌人 0.63 米处（撞 `MIN_UNIT_GAP` 0.7 被拒），表现为 AI 原地不动。
 正确做法：先算**要走多少米**，比例 = 走的米数 / 当前间距。单测 `test_02_moves_closer` 就是这么抓到的。
+
+**⑧ 补了 `death_check` 之后，测试里"连续打同一个目标"会随机失败。** 2026-12-08 实测：
+`test_actions.TestCellReactions` 连放两次火焰箭，第一次把目标打死了，第二次就报"目标类型不符"，
+大约 1/8 的概率挂。这类测试测的是别的东西（地块反应），把目标抗性拉满（`Stat(1000)`）就稳定了。
+**以后写"多回合/多次施法"的测试，先问一句：这个目标会不会中途死掉？**
 
 ---
 
