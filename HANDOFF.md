@@ -1,4 +1,4 @@
-﻿# 交接文档（HANDOFF）
+# 交接文档（HANDOFF）
 
 > 这是**这个项目**的交接。通用协作协议在 `E:\Games\AGENTS.md`（跨项目），项目骨架在 `E:\Games\` 根目录。
 > 每次工作结束更新这里：做完什么 / 为什么 / 卡在哪 / 下次从哪开始。
@@ -505,7 +505,7 @@ python -B tools/check_content.py                    # 数据体检
 
 | 格标签 | 变成 |
 |---|---|
-| 有状态的 10 个（燃烧地表 / 火海 / 泥泞 / 流沙 / 积雪 / 激流 / 崎岖 / 瓦砾 / 熔岩…） | 地块单位，`auras = [{radius: 格内切半径, effects: 原 turn_start 效果}]` |
+| 有状态的 9 个（燃烧地表 / 火海 / 熔岩 / 泥泞 / 崎岖 / 瓦砾 / 流沙 / 积雪 / 激流） | 地块单位，`auras = [{radius: 0.5, effects: 原 turn_start 效果}]`（**直径 1 米**，2026-12-08 定） |
 | 纯标记 4 个（易燃物 / 油污 / 易爆 / 易碎） | 地块单位，**没有光环**，但身上带同名标签，供反应链识别 |
 
 后果：地形伤害从"角色回合开始"移到"地块自己的回合"（这是"地块是单位"的必然结果）。
@@ -579,6 +579,25 @@ death_check 成功 → death.kill(state, unit)
 
 > **已修正（2026-12-08）**：§3 原来写"亡灵怕火 ×0.5"，但 `undead.json` 的 hooks 是空的——
 > 数据里真正有克制/免疫的是 `construct`（物理/火/冰 ×0.5、心灵 ×0）等 13 条。已按数据改写 §3。
+
+#### 待做（2026-12-08 记下，还没做）：按伤害类型分口径的斩杀
+
+**现状**：机制**已经有一半**——`checks.CheckRule.damage_types` 是**元组**，`None` = 全部类型之和，
+也可以写成 `("frost", "physical")` 只算那几类；`_make_handler` 就是 `unit.total_damage(rule.damage_types)`。
+
+已注册的三条规则：`execution`（全部）／`mind_shatter`（只看心灵）／`rout`（只看溃逃）。
+
+**缺的是**：规则只能在 `engine/checks.py` 里用 `add_rule(...)` 注册（一路 Python 代码），
+数据里没法自己写"只算冰和土"。所以"火地块被火触发斩杀"这种漏洞现在补不了。
+
+**两条做法**（选一条实施）：
+
+| 做法 | 内容 | 代价 |
+|---|---|---|
+| A. 加规则 | `checks.py` 里加一行 `add_rule(CheckRule(id="cold", damage_types=("frost","physical")))`，技能写 `"rule": "cold"` | 便宜；但每要一个组合就得改代码 |
+| B. 数据内联 | `death_check` 允许 `{"op":"death_check","types":["frost","physical"]}`，没写 `types` 就走 `rule` | 数据驱动、组合自由；要改 op + 校验 + 单测 |
+
+倾向 B（和项目"数据与代码分离"的原则一致），但要单独一轮做。
 
 ## 8. 踩过的坑（别再踩）
 
