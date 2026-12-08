@@ -5,23 +5,27 @@
 
 ## 0. 现在有什么（实测）
 
+> **数字以工具输出为准**：`python -B tools/check_content.py`（2026-12-08 实测）。
+> 本表只描述"当前状态"，下面的分批计划仍按原设计写。
+
 | 类别 | 数量 | 现有 id |
 |---|---|---|
-| 单位模板 | 1 | `skeleton` 骷髅兵（先攻 7 / 抗性 20 / 3AP / 亡灵） |
-| 技能 | 7 | `execution_strike` 断魂一击、`fire_slash` 烈焰斩、`flame_bolt` 火焰箭、`lightning_bolt` 雷击、`mind_crush` 心魔碾压、`self_mend` 包扎、`flee` 溃逃 |
-| 伤害类型 | 6 | `fire` `physical` `lightning` `mind` `poison` `rout` |
-| 地形类型 | 5 | `grass` 草地、`river` 河流、`swamp` 沼泽、`hill` 山地、`forest` 林地 |
-| 标签 | 19 | 技能侧 9（火焰/物理/闪电/心灵/处决/溃逃/远程/恢复/自身）＋角色侧 4（亡灵/潮湿/减速/中毒）＋地块侧 6（易燃物/燃烧地表/火海/泥泞/崎岖/激流） |
+| 单位模板 | 9 | `skeleton` `civilian` `sword_shield` `spearman` `greatsword` `pyromancer` ＋ 3 个区域模板（`mud_field` `lava_field` `cliff_field`） |
+| 技能 | 9 | `execution_strike` `fire_slash` `flame_bolt` `lightning_bolt` `mind_crush` `self_mend` `flee` `spear_thrust` `great_slash` |
+| 伤害类型 | 6 在用 | `fire`(6 次) `physical`(6) `lightning`(1) `mind`(1) `poison`(1) `rout`(1)；登记但没人用：`frost` `holy` `shadow` |
+| 地形类型 | 10 | `grass` `river` `swamp` `hill` `forest` `stone` `snow` `sand` `lava` `ruins` |
+| 标签 | 48 | 其中 **18 个没有任何技能/模板引用**（见 §7 第 3 条） |
 | 判定口径 | 3 | `execution`（全部伤害）、`mind_shatter`（只看心灵）、`rout`（只看溃逃） |
-| 可用 op | 11 | `stat_set` `damage_add` `resist_add` `ap_add` `stat_modifier` `tag_add` `tag_remove` `cell_tag_add` `grant_skill` `death_check` `log` |
-| 钩子时机 | 3 | `turn_start`（角色/地块）、`turn_end`（角色）、`on_incoming_skill`（**只有被动的伤害修正**） |
-| 地块选择器 | 4 | `target_cell` / `self_cell` / `adjacent` / `range:n` |
+| 可用 op | 12 | `stat_set` `damage_add` `resist_add` `ap_add` `stat_modifier` `tag_add` `tag_remove` `cell_tag_add` `cell_tag_remove` `grant_skill` `death_check` `log` |
+| 钩子时机 | 4 | `turn_start`（角色/地块）、`turn_end`（角色）、`on_incoming_skill`、`on_outgoing_skill` |
+| 地块选择器 | 4 | `target_cell` / `self_cell` / `adjacent` / `range:n`（**只选格，不选单位**） |
 
 **关键结论（决定了下面怎么分批）**：
 
 - 现有的 `reactions` + `cell_tag_add` 已经能做"范围铺地形"，因为地块选择器支持 `adjacent` / `range:n`。
 - 但**伤害只能打单个目标**（`damage_add` 没有单位选择器），所以真正的 AoE 伤害、击退、召唤、跳过回合，都必须先动引擎。
-- `on_incoming_skill` 挂在**被打的人**身上，所以"让自己打得更疼"（狂怒/虚弱/瞄准）这类**输出侧修正目前做不到**，要新加一个 `on_outgoing_skill` 时机。
+- `on_incoming_skill` 挂在**被打的人**身上，所以"让自己打得更疼"（狂怒/虚弱/瞄准）这类输出侧修正——
+  **`on_outgoing_skill` 已在 2026-12-06 补上**（提交 `0c47f00`），这条不再是缺口。
 
 ### 实现成本图例
 
@@ -283,7 +287,7 @@
 | | **`venom_blade`** 毒刃 | 毒素 4 + `poisoned`(3) | 🟢 |
 | 地形 | **`fire_wall`** 火墙 | 相邻格全铺 `flame_field`(2) | 🟢（`adjacent` 选择器现成） |
 | | **`quagmire`** 泥沼术 | 目标格 `mud`(3) | 🟢 |
-| | ~~**`pillar_of_salt`** 盐柱~~ | “灭火”需要移除地块标签，而引擎**没有 `cell_tag_remove`** | 🔴 延期（要新 op） |
+| | **`pillar_of_salt`** 盐柱 | “灭火”移除地块标签 | 🟢（`cell_tag_remove` **早已存在**，见 effects.py，2026-12-08 核实） |
 | 增益 | `self_mend` 包扎 | 已有（但只减物理，见 §7.4） | — |
 | | **`shield_wall`** 盾墙 | 自己 `armored`(2) + 抗性 +15 | 🟢 |
 | | **`regen_ward`** 再生护符 | 自己 `regenerate`(3) | 🟡 |
@@ -295,7 +299,8 @@
 | 召唤 | **`raise_dead`** 亡者复生 | 在空地生成一个骷髅仆从 | 🔴 需要 `summon` op |
 | 控制 | **`paralyze`** 定身 | 目标跳过下回合 | 🔴 需要回合跳过机制 |
 
-**统计**：🟢 13 条、🟡 2 条、🔴 4 条。也就是说 **24 个技能里有 15 个不碰引擎就能做出来**。
+**统计**：🟢 14 条、🟡 2 条、🔴 3 条。也就是说 **24 个技能里有 16 个不碰引擎就能做出来**。
+（原表把盐柱算成 🔴"缺 `cell_tag_remove`"，2026-12-08 核实时发现该 op 已存在，已改回 🟢。）
 
 ## 7. 顺带要修的小问题（填内容时会撞上）
 
@@ -303,13 +308,17 @@
 |---|---|---|
 | 1 | `tools/gen_map.py` 硬编码地形表 | ✅ 已改成读 `terrains.json` |
 | 2 | `forest` 林地一个标签都没有 | 你定了"林荫不做"，保持空白 |
-| 3 | **17 个孤儿标签**：状态标签没有任何技能能施加 | ⏳ **C 批解决**（写"施加类"技能） |
-| 4 | `self_mend` 只减**物理**积累，被火打满一身火伤治不了 | ⏳ 需要"减总伤" op（E 批） |
+| 3 | **18 个孤儿标签**：没有任何技能/模板引用的标签 | ⏳ **C 批解决**（写"施加类"技能）。其中 `burning`/`climbing` 其实由区域每轮施加（`field` 场景日志可见），玩家碰得到，所以"真的没人用"是 16 个 |
+| 4 | `self_mend` 只减**物理**积累，被火打满一身火伤治不了 | 🔨 **已排期：做**（2026-12-08 定，要"减总伤" op） |
 | 5 | 治疗量 5 对 15–20 的伤害太低 | ⏳ D 批调参 |
 | 6 | `data/scenarios/demo1.json` 是 demo 的重复副本 | ⏳ 待确认后删 |
 | 7 | 备份文件名秒级时间戳，同秒覆盖 | ⏳ 加毫秒（3 行） |
 | 8 | 单位图只有 `skeleton.svg` | ⏳ C 批补占位图 |
-| 9 | 没有 `on_expire` 钩子（标签到期无法触发效果） | ⏳ 你说先放一放 |
+| 9 | 没有 `on_expire` 钩子（标签到期无法触发效果） | 🔨 **已排期：做**（2026-12-08 定） |
+
+> **工具缺口（2026-12-08 发现）**：`tools/check_content.py` 只扫技能 effects 和模板的 `tag_ids`/`skill_ids`，
+> **不扫模板里的 `zone_effects`**。所以"孤儿标签"列表会把区域施加的 `burning`/`climbing` 也算进去；
+> 反过来说，区域效果里写错标签 id 目前**不会被体检发现**。补这个扫描是小活（约 20 行 + 一条单测），还没排。
 
 ## 8. 建议分批（每批一段代码 → 你验收）
 
