@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**158 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**168 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 9｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -35,11 +35,13 @@ cd E:\Games\board-game
 python view.py field      # 图形界面（需要 pygame 2.6.1）
 python play.py field      # 文本界面（只要标准库）
 
-python -B -m unittest discover -s tests -t . -q     # 139 条
+python -B -m unittest discover -s tests -t . -q     # 168 条
 python -B tools/check_content.py                    # 数据体检
 ```
 
-`view.py` 操作：`0` 移动模式｜`1–4` 选技能｜方向键走 1 米（`Shift`+方向 0.25 米）｜空格换人｜`Tab` 查看｜`ESC` 退出
+`view.py` 操作：`0` 移动模式｜`1–4` 选技能｜方向键走 1 米（`Shift`+方向 0.25 米）｜空格换人｜`Tab` 查看｜`F5`/`F9` 存/读档｜`ESC` 退出
+
+`play.py` 存档命令：`save [名字]` / `load [名字]`（默认 `quick`，落在 `save/名字.json`，已加进 `.gitignore`）
 
 ---
 
@@ -73,6 +75,18 @@ python -B tools/check_content.py                    # 数据体检
 | `play.py` | AI 走完立刻判胜负，打印「你赢了 —— 红方清场」/「你输了 —— 红方全灭」 |
 | `view.py` | 棋盘中央挂胜负横幅；分出胜负后**不再接受走位/出手**，只认 ESC |
 | `tests/test_checks_factions.py` | 6 条 outcome 测试按新规则改写，另加"场景里没有红方不判胜负" |
+
+再后来把**存档 / 读档接进了两个界面**（§7.6 第 1 项）：
+
+| 文件 | 改动 |
+|---|---|
+| `play.py` | `save [名字]` / `load [名字]`；`Game.save_path()` 过滤文件名（挡 `../` 和 Windows 非法字符）；读档后重置 `history`、补跑幂等的 `begin_turn`、打印存档里最后 5 条日志 |
+| `view.py` | `F5` 存 / `F9` 读（单槽 `save/quick.json`），读档后清 trail、跑一次 `run_ai_turns`（存档可能停在 AI 回合）、重算胜负横幅 |
+| `tests/test_save_load.py`（新，10 条） | 往返一致（轮次/单位/棋盘/日志）、存档自包含棋盘、缺档报错、坏档报错、读档后能继续打 |
+| `.gitignore` | 忽略 `save/*.json` 与 `save/_test_tmp/` |
+
+> 测试目录为什么不用 `tempfile`：本机沙箱不允许在 DSH 临时目录里建子目录、也删不掉（`WinError 5`），
+> 所以测试借用工作区的 `save/_test_tmp/`，跑完删除。
 
 ### 2026-12-06：连续坐标与区域（13 个提交）
 
@@ -109,6 +123,7 @@ python -B tools/check_content.py                    # 数据体检
 | **AI 决策** | 每回合"能打就打伤害最高的，打不到就走近" | `engine/ai.take_turn()`；界面**不许**自己判断该打谁 |
 | 敌我关系 | `side` 不同即敌对，`neutral` 不参与 | `ai.enemies_of()` / `ai.is_ai_controlled()` |
 | **胜负** | 玩家视角：红方全灭=输，只剩红方=赢 | `factions.outcome(state)` → `"win"` / `"lose"` / `None` |
+| 存档 | 整局快照（棋盘也写进去，自包含） | `GameState.save()` / `GameState.load()`；界面只负责调它和报错 |
 
 **单位换算**：`1 米 = 100 像素`（`geometry.PIXELS_PER_METER`）。地图坐标是像素，规则一律用米。
 
@@ -272,17 +287,17 @@ python -B tools/check_content.py                    # 数据体检
 
 | # | 部件 | 状态 | 说明 / 动手前要回答的问题 |
 |---|---|---|---|
-| 1 | 存档 / 读档接进界面 | **做** | `GameState.save()` / `load()` 已在 `engine/state.py`，两个界面都没接，`save/` 还是空目录 |
+| 1 | 存档 / 读档接进界面 | ✅ **已完成（2026-12-08）** | 文本界面 `save [名字]` / `load [名字]`（默认 `quick`）；图形界面 **F5 存 / F9 读**（单槽位）。`GameState.save/load` 原本就有，这次是接线 + 10 条测试 |
 | 2 | `on_expire` 钩子 | **做** | 标签到期时触发效果；`tags.HOOK_TIMINGS` 现在只有 4 个时机 |
-| 3 | 回合跳过（定身） | **构思** | ⚠️ 先答 GAP-06：**若"定身 = 行动力扣到 0"就不用改引擎**（`ap_add` 已经够）；只有"连回合开始的持续伤害都跳过"才需要新机制 |
+| 3 | 回合跳过（定身） | ✅ **已定，不做**（OQ-21） | 只用 `ap_add` 把行动力扣到 0：被定身者回合开始的灼烧照常结算。**"整回合跳过"明确不做** |
 | 4 | "减总伤" op | **做** | `self_mend` 只减物理积累，被火/雷打满治不了 |
 | 5 | 范围效果（AoE） | **构思** | ⚠️ **没有格子了**，"目标格+相邻格"的说法作废（GAP-05）。要重新定义"落点 + 半径 R 米内的单位"，实现上可复用 `zones.units_within`，缺的是**单位选择器**和"落点"这个输入 |
 | 6 | `knockback`（推击） | **构思** | 连续坐标下 = 沿施法方向把目标推后 N 米；用 `move_to` 校验（含 0.7 米最小间距），推不动要**明确失败**，不能穿模 |
 | 7 | `summon`（召唤） | **构思** | 需要在任意点放一个新单位：`state.place()` 只认格 id，得先算最近格再设 `unit.pos` |
 | 8 | 图形界面 7 条 | **先不管** | 清单见 §6.1 |
 
-**建议顺序**（仅供参考，顺序由你定）：2 → 4（小、不碰规则结构、各自带单测）→ 1（小，纯粹接线）
-→ 3 / 5 / 6 / 7 等构思定案 → 8 最后。
+**建议顺序**（仅供参考，顺序由你定）：~~1~~（已完成）→ 2 → 4（小、不碰规则结构、各自带单测）
+→ 3 已定（OQ-21，不做机制）→ 5 / 6 / 7 等构思定案 → 8 最后。
 
 ### 7.7 还没想清楚的结构性缺口
 

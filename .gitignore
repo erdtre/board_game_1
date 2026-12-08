@@ -6,3 +6,7 @@ __pycache__/
 Thumbs.db
 .DS_Store
 *.log
+
+# 存档与存档测试的临时目录（本地数据，不进版本库）
+save/*.json
+save/_test_tmp/

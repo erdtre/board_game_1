@@ -43,8 +43,11 @@ from engine.turn import (  # noqa: E402
     is_round_over,
 )
 from engine.unit import load_templates  # noqa: E402
+from engine.state import GameState  # noqa: E402
 
 DATA = ROOT / "data"
+# 存档目录。文件名由玩家给，会先过滤掉目录分隔符（见 Game.save_path）
+SAVE_DIR = ROOT / "save"
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(errors="replace")
@@ -69,6 +72,8 @@ HELP = """
   e            结束当前单位行动
   r            本轮走完后，开始下一轮
   z            撤销上一步
+  save [名字]   存档到 save/名字.json          例：save 第二回合（默认 quick）
+  load [名字]   读档（会替换当前棋盘）          例：load 第二回合
   q            退出
 
 红方（red）由你操作；蓝、绿、中立单位不归你管——
@@ -407,6 +412,50 @@ class Game:
         self._log_seen = len(self.state.journal.entries)
         print("已撤销一步。")
 
+    # ---------- 存档 / 读档 ----------
+
+    @staticmethod
+    def save_path(name: str) -> Path:
+        """把玩家给的名字变成 `save/` 下的文件名。
+
+        只留字母数字和 `-_`：既挡住 `../` 写到仓库外面，也顺手滤掉 Windows 的
+        非法字符（`:` `*` `?` 等）。全被滤光时退回 `quick` —— 存档失败没意义，
+        能存下来比报错重要。
+        """
+        safe = "".join(ch for ch in name if ch.isalnum() or ch in "-_")
+        return SAVE_DIR / f"{safe or 'quick'}.json"
+
+    def do_save(self, name: str = "quick") -> None:
+        path = self.save_path(name)
+        try:
+            saved = self.state.save(path)
+        except OSError as exc:
+            print(f"存档失败：{exc}")
+            return
+        print(f"已存档：{saved}（第 {self.state.round_no} 轮）")
+
+    def do_load(self, name: str = "quick") -> None:
+        path = self.save_path(name)
+        if not path.is_file():
+            have = "、".join(p.stem for p in sorted(SAVE_DIR.glob("*.json"))) or "无"
+            print(f"没有存档 {path.name}。现有：{have}")
+            return
+        try:
+            state = GameState.load(path)
+        except Exception as exc:  # noqa: BLE001  坏档不该把程序带崩
+            print(f"读档失败（{path.name}）：{exc}")
+            return
+        self.state = state
+        # 跨存档的撤销没有意义：历史里是"上一局"的快照，留着会退到别的局面
+        self.history = History(limit=20)
+        self._log_seen = len(state.journal.entries)
+        begin_turn(self.state, self.book)   # 幂等：存档若停在"回合未开始"会补跑钩子
+        current = current_unit(self.state)
+        who = (current.name or current.id) if current is not None else "无人"
+        print(f"已读档：{path.name}（第 {state.round_no} 轮，当前 {who}）")
+        for entry in state.journal.entries[-5:]:
+            print(f"   · {entry}")
+
 
 def main() -> None:
     args = [a for a in sys.argv[1:] if not a.startswith("-")]
@@ -480,6 +529,10 @@ def main() -> None:
             game.do_round()
         elif cmd in ("z", "undo"):
             game.do_undo()
+        elif cmd in ("save", "w"):
+            game.do_save(rest[0] if rest else "quick")
+        elif cmd in ("load", "l"):
+            game.do_load(rest[0] if rest else "quick")
         else:
             print(f"不认识的命令 {cmd!r}，输入 h 看帮助。")
 

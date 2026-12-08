@@ -12,6 +12,7 @@
     方向键        移动 1 米（Shift+方向 0.25 米）
     空格          结束当前单位行动
     Tab           查看下一个单位（只是看，不能替它行动）
+    F5 / F9       快速存档 / 读档（save/quick.json）
     左键          点单位=查看 / 在技能模式下点敌人=攻击
     R / ESC       重开 / 退出
 
@@ -44,6 +45,7 @@ from engine.geometry import unit_xy  # noqa: E402
 from engine.preview import skill_preview  # noqa: E402
 from engine.scenario import load_scenario  # noqa: E402
 from engine.skill import load_skills  # noqa: E402
+from engine.state import GameState  # noqa: E402
 from engine.tags import load_tags  # noqa: E402
 from engine.turn import (  # noqa: E402
     begin_round,
@@ -54,6 +56,9 @@ from engine.turn import (  # noqa: E402
 )
 
 DATA = ROOT / "data"
+SAVE_DIR = ROOT / "save"
+# 图形界面只有一个快速存档位；要多个槽位用文本界面的 `save <名字>`
+QUICK_SLOT = "quick"
 
 SCALE = 28.0
 MARGIN = 36
@@ -274,6 +279,37 @@ class View:
             if nxt is None and is_round_over(self.state):
                 begin_round(self.state, rng=random.Random(), book=self.book)
                 begin_turn(self.state, self.book)
+
+    # ---------- 存档 / 读档 ----------
+
+    def save_game(self) -> None:
+        try:
+            saved = self.state.save(SAVE_DIR / f"{QUICK_SLOT}.json")
+        except OSError as exc:
+            self.say(f"存档失败：{exc}")
+            return
+        self.say(f"已存档 {saved.name}（第 {self.state.round_no} 轮）")
+
+    def load_game(self) -> None:
+        path = SAVE_DIR / f"{QUICK_SLOT}.json"
+        if not path.is_file():
+            self.say("没有存档 —— 先按 F5 存一次")
+            return
+        try:
+            state = GameState.load(path)
+        except Exception as exc:  # noqa: BLE001  坏档不该把窗口带崩
+            self.say(f"读档失败：{exc}")
+            return
+        self.state = state
+        self.trail.clear()
+        self.hover_pos = None
+        self.mode = "move"
+        begin_turn(self.state, self.book)   # 幂等
+        self.run_ai_turns()                 # 存档可能正好停在 AI 的回合
+        active = self.active()
+        self.selected = active.id if active is not None else None
+        self.result = outcome(self.state)
+        self.say(f"已读档（第 {state.round_no} 轮）")
 
     def inspect_next(self) -> None:
         units = [
@@ -556,6 +592,10 @@ class View:
                     running = False
                 elif event.type == pygame.KEYDOWN and event.key == pygame.K_ESCAPE:
                     running = False
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_F5:
+                    self.save_game()       # 存档/读档在胜负判定之前处理：输了也能读回
+                elif event.type == pygame.KEYDOWN and event.key == pygame.K_F9:
+                    self.load_game()
                 elif self.result is not None:
                     # 已经分出胜负：不再接受走位/出手，避免"打完了还能继续"
                     continue
