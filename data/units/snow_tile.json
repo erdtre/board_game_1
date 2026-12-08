@@ -1,0 +1,36 @@
+{
+  "id": "snow_tile",
+  "name": "积雪",
+  "kind": "zone",
+  "initiative": 4,
+  "resist": 40,
+  "displace_resist": 100,
+  "auras": [
+    {
+      "radius": 0.5,
+      "label": "积雪",
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "slowed",
+          "duration": 2,
+          "refresh": true
+        },
+        {
+          "op": "tag_add",
+          "tag": "chilled",
+          "duration": 2,
+          "refresh": true
+        }
+      ]
+    }
+  ],
+  "on_death": [
+    {
+      "op": "summon",
+      "template": "rough_tile",
+      "at": "caster_cell",
+      "side": "neutral"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "flammable_tile",
+  "name": "易燃物",
+  "kind": "zone",
+  "initiative": 4,
+  "resist": 10,
+  "displace_resist": 100,
+  "on_death": [
+    {
+      "op": "summon",
+      "template": "fire_tile",
+      "at": "caster_cell",
+      "side": "neutral"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-"""场景：地图 + 派系 + 棋子摆位，一次性生成初始 GameState。
+﻿"""场景：地图 + 派系 + 棋子摆位，一次性生成初始 GameState。
 
 为什么单独一层
 --------------
@@ -25,6 +25,7 @@
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
 from typing import Any
 
@@ -72,8 +73,8 @@ def build_state(cfg: dict[str, Any], root: str | Path) -> GameState:
 
     state = GameState(board=board, factions=factions)
 
-    # 地图上写的"地块固有标签"（泥泞、激流…）灌进状态。
-    # 这样同一张地图可以被不同场景复用：标签的"根"在地图上，临时状态在存档里。
+    # 地图上写的"地块固有标签"（旧写法，泥泞、激流…）灌进状态。
+    # 2026-12-08 起新地图改用 `cell.tiles`（地块单位），这里只为兼容老图保留。
     for cell in board:
         for tag_id in cell.tags:
             state.add_cell_tag(cell.id, TagRef(id=tag_id))
@@ -109,4 +110,64 @@ def build_state(cfg: dict[str, Any], root: str | Path) -> GameState:
             center = board.cell(unit.cell).center
             unit.pos = (center[0] / PIXELS_PER_METER, center[1] / PIXELS_PER_METER)
 
+    _spawn_map_tiles(state, root, board)
     return state
+
+
+def _spawn_map_tiles(state: GameState, root: Path, board) -> None:
+    """把地图 `cell.tiles` 里写的模板变成**地块单位**。
+
+    规则（2026-12-08 定）：
+    - 半径统一 0.5 米（模板里写）；
+    - **相互重叠的格算同一片**（不分模板），共用一个 `patch`（= 一个行动槽）。
+
+    地块不挡路、不占位，所以不经过 `state.place()` 的"一格一人"检查，直接写进 units。
+    """
+    entries: list[tuple[str, object, float]] = []      # (格 id, 模板, 半径米)
+    cache: dict[str, object] = {}
+    for cell in board:
+        for template_id in getattr(cell, "tiles", []) or []:
+            tpl = cache.get(template_id)
+            if tpl is None:
+                tpl = load_template(root / "units" / f"{template_id}.json")
+                cache[template_id] = tpl
+            radius = max((a.radius for a in getattr(tpl, "auras", [])), default=0.5)
+            entries.append((cell.id, tpl, radius))
+
+    if not entries:
+        return
+
+    def center_m(cell_id: str) -> tuple[float, float]:
+        center = board.cell(cell_id).center
+        return (center[0] / PIXELS_PER_METER, center[1] / PIXELS_PER_METER)
+
+    # 并查集：同模板且圆盘相交的格归到一片
+    parent = list(range(len(entries)))
+
+    def find(i: int) -> int:
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    def union(i: int, j: int) -> None:
+        ri, rj = find(i), find(j)
+        if ri != rj:
+            parent[rj] = ri
+
+    # 只要两片地块的圆盘相交就算一片（**不要求同模板**，用户 2026-12-08 定）。
+    # 一整片"泥+水+火"共用一个行动槽，轮到它时各成员的 aura 依次生效。
+    for i in range(len(entries)):
+        for j in range(i + 1, len(entries)):
+            gap = math.dist(center_m(entries[i][0]), center_m(entries[j][0]))
+            if gap <= entries[i][2] + entries[j][2] + 1e-9:
+                union(i, j)
+
+    for idx, (cell_id, tpl, _radius) in enumerate(entries):
+        unit = Unit.from_template(tpl, f"{tpl.id}@{cell_id}", side="neutral", cell=None)
+        unit.cell = cell_id
+        unit.pos = center_m(cell_id)
+        unit.patch = f"patch#{find(idx)}"
+        state.units[unit.id] = unit
+
+    state.validate()

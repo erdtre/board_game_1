@@ -1,0 +1,22 @@
+{
+  "id": "rough_tile",
+  "name": "难行地面",
+  "kind": "zone",
+  "initiative": 4,
+  "resist": 40,
+  "displace_resist": 100,
+  "auras": [
+    {
+      "radius": 0.5,
+      "label": "难行地面",
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "slowed",
+          "duration": 2,
+          "refresh": true
+        }
+      ]
+    }
+  ]
+}

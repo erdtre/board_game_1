@@ -573,6 +573,7 @@ def check_maps(
     rep: Report,
     tags: dict[str, tuple[Path, dict[str, Any]]],
     terrains: set[str],
+    units: dict[str, tuple[Path, dict[str, Any]]],
     usage: dict[str, list[str]],
 ) -> dict[str, set[str]]:
     """返回 {数据目录内的地图相对路径: 格 id 集合}，场景检查要用。"""
@@ -611,6 +612,21 @@ def check_maps(
                 rep.err("E-REF", loc, f"地形类型 {terrain_type!r} 没在 terrains.json 里登记")
             for tag_id in cell.get("tags") or []:
                 _check_tag_ref(rep, loc, tag_id, tags, usage, want=("cell", "both"))
+            # 新写法：格子上写的地块**模板**。校验它存在且是 zone，
+            # 否则开局生成地块时会静默少一块地。
+            for tile_id in cell.get("tiles") or []:
+                where_tile = f"{loc} tiles"
+                entry = units.get(tile_id) if isinstance(units, dict) else None
+                if entry is None:
+                    rep.err("E-REF", where_tile, f"地块模板 {tile_id!r} 不存在（data/units/ 下没有）")
+                    continue
+                raw_tpl = entry[1] if isinstance(entry, tuple) else {}
+                if raw_tpl.get("kind") != "zone":
+                    rep.err(
+                        "E-SCOPE",
+                        where_tile,
+                        f"地块模板 {tile_id!r} 的 kind 不是 zone，不能当地块用",
+                    )
 
         for i, cell in enumerate(cells):
             if not isinstance(cell, dict):
@@ -849,7 +865,7 @@ def run(data_dir: Path) -> Report:
 
     check_tags(rep, tags, skills, units, usage, type_usage)
     terrains = check_terrains(rep, tags, usage)
-    cells_by_map = check_maps(rep, tags, terrains, usage)
+    cells_by_map = check_maps(rep, tags, terrains, units, usage)
     check_skills(rep, tags, skills, units, usage, type_usage)
     check_units(rep, tags, skills, units, usage, type_usage)
     check_scenarios(rep, skills, cells_by_map)

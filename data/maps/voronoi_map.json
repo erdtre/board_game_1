@@ -15,9 +15,6 @@
       "id": "c01",
       "label": "河流",
       "terrain_type": "river",
-      "tags": [
-        "torrent"
-      ],
       "polygon": [
         [
           0.0,
@@ -48,15 +45,15 @@
         "c02",
         "c06",
         "c14"
+      ],
+      "tiles": [
+        "water_tile"
       ]
     },
     {
       "id": "c02",
       "label": "山地",
       "terrain_type": "hill",
-      "tags": [
-        "rough"
-      ],
       "polygon": [
         [
           205.1,
@@ -83,15 +80,15 @@
         "c01",
         "c03",
         "c06"
+      ],
+      "tiles": [
+        "rough_tile"
       ]
     },
     {
       "id": "c03",
       "label": "河流",
       "terrain_type": "river",
-      "tags": [
-        "torrent"
-      ],
       "polygon": [
         [
           367.7,
@@ -123,15 +120,15 @@
         "c04",
         "c06",
         "c07"
+      ],
+      "tiles": [
+        "water_tile"
       ]
     },
     {
       "id": "c04",
       "label": "雪原",
       "terrain_type": "snow",
-      "tags": [
-        "snowdrift"
-      ],
       "polygon": [
         [
           569.1,
@@ -162,15 +159,15 @@
         "c03",
         "c07",
         "c08"
+      ],
+      "tiles": [
+        "snow_tile"
       ]
     },
     {
       "id": "c05",
       "label": "河流",
       "terrain_type": "river",
-      "tags": [
-        "torrent"
-      ],
       "polygon": [
         [
           1.4,
@@ -203,15 +200,15 @@
         "c10",
         "c13",
         "c14"
+      ],
+      "tiles": [
+        "water_tile"
       ]
     },
     {
       "id": "c06",
       "label": "草地",
       "terrain_type": "grass",
-      "tags": [
-        "flammable"
-      ],
       "polygon": [
         [
           186.0,
@@ -255,15 +252,15 @@
         "c13",
         "c14",
         "c15"
+      ],
+      "tiles": [
+        "flammable_tile"
       ]
     },
     {
       "id": "c07",
       "label": "草地",
       "terrain_type": "grass",
-      "tags": [
-        "flammable"
-      ],
       "polygon": [
         [
           361.2,
@@ -302,13 +299,15 @@
         "c13",
         "c15",
         "c16"
+      ],
+      "tiles": [
+        "flammable_tile"
       ]
     },
     {
       "id": "c08",
       "label": "石地",
       "terrain_type": "stone",
-      "tags": [],
       "polygon": [
         [
           760.0,
@@ -342,9 +341,6 @@
       "id": "c09",
       "label": "河流",
       "terrain_type": "river",
-      "tags": [
-        "torrent"
-      ],
       "polygon": [
         [
           194.5,
@@ -371,13 +367,15 @@
         "c05",
         "c10",
         "c13"
+      ],
+      "tiles": [
+        "water_tile"
       ]
     },
     {
       "id": "c10",
       "label": "林地",
       "terrain_type": "forest",
-      "tags": [],
       "polygon": [
         [
           365.5,
@@ -416,9 +414,6 @@
       "id": "c11",
       "label": "废墟",
       "terrain_type": "ruins",
-      "tags": [
-        "rubble"
-      ],
       "polygon": [
         [
           590.8,
@@ -451,15 +446,15 @@
         "c13",
         "c15",
         "c16"
+      ],
+      "tiles": [
+        "rough_tile"
       ]
     },
     {
       "id": "c12",
       "label": "沙漠",
       "terrain_type": "sand",
-      "tags": [
-        "sinking"
-      ],
       "polygon": [
         [
           760.8,
@@ -490,15 +485,15 @@
         "c11",
         "c15",
         "c16"
+      ],
+      "tiles": [
+        "rough_tile"
       ]
     },
     {
       "id": "c13",
       "label": "河流",
       "terrain_type": "river",
-      "tags": [
-        "torrent"
-      ],
       "polygon": [
         [
           185.3,
@@ -538,15 +533,15 @@
         "c11",
         "c14",
         "c15"
+      ],
+      "tiles": [
+        "water_tile"
       ]
     },
     {
       "id": "c14",
       "label": "草地",
       "terrain_type": "grass",
-      "tags": [
-        "flammable"
-      ],
       "polygon": [
         [
           -0.8,
@@ -578,15 +573,15 @@
         "c05",
         "c06",
         "c13"
+      ],
+      "tiles": [
+        "flammable_tile"
       ]
     },
     {
       "id": "c15",
       "label": "河流",
       "terrain_type": "river",
-      "tags": [
-        "torrent"
-      ],
       "polygon": [
         [
           359.8,
@@ -622,15 +617,15 @@
         "c12",
         "c13",
         "c16"
+      ],
+      "tiles": [
+        "water_tile"
       ]
     },
     {
       "id": "c16",
       "label": "河流",
       "terrain_type": "river",
-      "tags": [
-        "torrent"
-      ],
       "polygon": [
         [
           583.4,
@@ -663,6 +658,9 @@
         "c11",
         "c12",
         "c15"
+      ],
+      "tiles": [
+        "water_tile"
       ]
     }
   ]

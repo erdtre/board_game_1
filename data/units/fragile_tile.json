@@ -1,0 +1,16 @@
+{
+  "id": "fragile_tile",
+  "name": "易碎结构",
+  "kind": "zone",
+  "initiative": 4,
+  "resist": 10,
+  "displace_resist": 100,
+  "on_death": [
+    {
+      "op": "summon",
+      "template": "rough_tile",
+      "at": "caster_cell",
+      "side": "neutral"
+    }
+  ]
+}

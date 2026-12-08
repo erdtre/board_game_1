@@ -40,9 +40,11 @@ class Cell:
     polygon: list[Point] = field(default_factory=list)
     center: Point = (0.0, 0.0)
     neighbors: list[str] = field(default_factory=list)
-    # 这一格的**固有**地块标签（如"泥泞"）。写在图上，开局时灌进 GameState.cell_tags；
-    # 之后由技能/反应派生出来的临时标签（如"燃烧地表"）只存在于状态里。
+    # 旧写法：这一格的固有地块标签（"泥泞"）。2026-12-08 起改用 `tiles`，
+    # 这个字段只为兼容老地图保留，读到也不会再生成地块。
     tags: list[str] = field(default_factory=list)
+    # 这一格上站着哪些**地块单位**（模板 id，如 "mud_tile"）。开局按它生成单位。
+    tiles: list[str] = field(default_factory=list)
     # 地形类型 id（grass/river/...），纯展示用：决定格子底色
     terrain_type: str = ""
 
@@ -64,6 +66,7 @@ class Cell:
             "center": list(self.center),
             "neighbors": list(self.neighbors),
             "tags": list(self.tags),
+            "tiles": list(self.tiles),
             "terrain_type": self.terrain_type,
         }
 
@@ -221,6 +224,7 @@ class Board:
                 polygon=polygon,
                 neighbors=list(raw.get("neighbors", [])),
                 tags=list(raw.get("tags", [])),
+                tiles=list(raw.get("tiles", [])),
                 terrain_type=raw.get("terrain_type", ""),
             )
             if raw.get("center"):

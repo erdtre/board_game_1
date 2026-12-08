@@ -1,0 +1,32 @@
+{
+  "id": "fire_tile",
+  "name": "着火地面",
+  "kind": "zone",
+  "initiative": 4,
+  "resist": 40,
+  "displace_resist": 100,
+  "tag_ids": [
+    "fire_body"
+  ],
+  "auras": [
+    {
+      "radius": 0.5,
+      "label": "着火地面",
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "burning",
+          "duration": 3
+        }
+      ]
+    }
+  ],
+  "on_death": [
+    {
+      "op": "summon",
+      "template": "rough_tile",
+      "at": "caster_cell",
+      "side": "neutral"
+    }
+  ]
+}

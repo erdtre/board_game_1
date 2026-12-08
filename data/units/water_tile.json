@@ -1,0 +1,28 @@
+{
+  "id": "water_tile",
+  "name": "激流",
+  "kind": "zone",
+  "initiative": 4,
+  "resist": 40,
+  "displace_resist": 100,
+  "auras": [
+    {
+      "radius": 0.5,
+      "label": "激流",
+      "effects": [
+        {
+          "op": "tag_add",
+          "tag": "slowed",
+          "duration": 2,
+          "refresh": true
+        },
+        {
+          "op": "tag_add",
+          "tag": "wet",
+          "duration": 2,
+          "refresh": true
+        }
+      ]
+    }
+  ]
+}

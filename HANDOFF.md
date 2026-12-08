@@ -1,4 +1,4 @@
-# 交接文档（HANDOFF）
+﻿# 交接文档（HANDOFF）
 
 > 这是**这个项目**的交接。通用协作协议在 `E:\Games\AGENTS.md`（跨项目），项目骨架在 `E:\Games\` 根目录。
 > 每次工作结束更新这里：做完什么 / 为什么 / 卡在哪 / 下次从哪开始。
@@ -6,8 +6,8 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**276 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
-- 规模：143 个受版本管理的文件｜技能 13｜标签 49｜单位模板 10｜地图 3｜场景 3
+- 测试：**283 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 规模：143 个受版本管理的文件｜技能 13｜标签 49｜单位模板 16｜地图 3｜场景 3
 
 ---
 
@@ -503,10 +503,47 @@ python -B tools/check_content.py                    # 数据体检
 "进入即上标签 / 拥有者回合续期 / 离开不摘 / 不叠层 / 只上标签不造成伤害"。
 所以合并的目标形态明确了——**每个格标签 = 一个带光环的地块单位**：
 
-| 格标签 | 变成 |
+**2026-12-08 定案（用户重构思后）**：13 个格子标签**全部删掉**，同类合并，地块身份改由**模板**承担。
+原来 13 个里实际只有 5 种机械效果（火 4／火 5／火 8+减速／减速×4／减速+寒冷／减速+潮湿），
+所以合成 **6 个模板**：
+
+| 模板 | 光环（半径 **0.5 米**＝直径 1 米） | 抗性 | `on_death` |
+|---|---|---|---|
+| `rough_tile` 难行地面 | `slowed` | 40 | — |
+| `snow_tile` 积雪 | `slowed` + `chilled` | 40 | → `rough_tile` |
+| `water_tile` 激流 | `slowed` + `wet` | 40 | — |
+| `fire_tile` 着火地面 | `burning`（**每轮叠一层**，不写 refresh） | 40 | → `rough_tile` |
+| `flammable_tile` 易燃物 | 无 | 10 | → `fire_tile` |
+| `fragile_tile` 易碎结构 | 无 | 10 | → `rough_tile` |
+
+- 同类合并：泥泞/崎岖/流沙/瓦砾 → `rough_tile`；燃烧地表/火海/熔岩 → `fire_tile`（强度靠 burning 层数）
+- 视觉差异以后由 UI 用图片区分（同一模板可覆盖 `unit.image`）
+- 地图改用 `cell.tiles: ["rough_tile"]`，载入时生成地块单位；**相互重叠的格算同一片**（同 patch）
+- 状态标签不新增：`slowed` / `chilled` / `wet` / `burning` / `climbing` 都已存在
+
+### 板块二进度（2026-12-08）
+
+已完成：
+
+| # | 事项 |
 |---|---|
-| 有状态的 9 个（燃烧地表 / 火海 / 熔岩 / 泥泞 / 崎岖 / 瓦砾 / 流沙 / 积雪 / 激流） | 地块单位，`auras = [{radius: 0.5, effects: 原 turn_start 效果}]`（**直径 1 米**，2026-12-08 定） |
-| 纯标记 4 个（易燃物 / 油污 / 易爆 / 易碎） | 地块单位，**没有光环**，但身上带同名标签，供反应链识别 |
+| 1 | 6 个地块模板（见上表） |
+| 2 | `Cell.tiles` 字段 + `scenario._spawn_map_tiles()`（生成地块、半径取模板、**重叠合并成 patch**） |
+| 3 | `voronoi_map` 迁移：14 个格子 → `tiles`（water 7 / rough 3 / flammable 3 / snow 1），`cell.tags` 删除 |
+| 4 | `check_content` 校验 `cell.tiles`（模板存在且 `kind=="zone"`） |
+| 5 | `tests/test_terrain_tiles.py`（7 条：生成、半径、多地块同格、重叠合并、不相邻分开、传递合并、整片一个行动槽） |
+
+还没做（下一步）：
+
+| # | 事项 | 影响 |
+|---|---|---|
+| 1 | **删 13 个格子标签** | `test_actions` 地块反应约 10 条、`test_tags_hooks` 约 5 条、`test_shield_heal` 6 条要重写 |
+| 2 | 删 `state.cell_tags` / `tick_cell_tags` / `hooks.run_cell_hooks` / `run_cell_expire` / `end_round` 的地块倒计时 | `state.py` / `hooks.py` / `turn.py` / `end_round` |
+| 3 | `cell_tag_add/remove` op → `summon/despawn`；`cell_has` 条件 → "该格有没有带这个标签的地块单位" | `effects.py` / `modifiers.py` |
+| 4 | 反应链 9 条改写成 `on_death`（油污→着火地面 等） | 数据 |
+| 5 | 存档版本 → 3（`cell_tags` 消失） | `state.py` |
+| 6 | 两个界面：行动顺序条会被 14 个地块单位刷屏、"地块标签"列要改成地块单位 | `play.py` / `view.py` |
+
 
 后果：地形伤害从"角色回合开始"移到"地块自己的回合"（这是"地块是单位"的必然结果）。
 反应链的 `cell_tag_add/remove` 换成 `summon/despawn`；`cell_has` 条件改成"该格有没有带这个标签的地块单位"；
