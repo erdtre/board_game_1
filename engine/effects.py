@@ -627,7 +627,8 @@ def _summon(ctx: EffectContext, params: dict[str, Any]) -> None:
     pos = (base[0] + float(offset[0]), base[1] + float(offset[1]))
     ignore = (ctx.caster,) if ctx.caster is not None else ()
     summon_mod.spawn(
-        ctx.state, template, cell_id, side=side, pos=pos, ignore=ignore, book=ctx.book
+        ctx.state, template, cell_id, side=side, pos=pos, ignore=ignore,
+        book=ctx.book, after=ctx.caster,
     )
 
 

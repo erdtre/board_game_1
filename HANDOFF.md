@@ -6,7 +6,7 @@
 - 最后更新：**2026-12-08**
 - 当前提交：`3324479`（"人机单位 AI" 那次；最新提交见 `git log --oneline -1`）
 - 仓库：`E:\Games\board-game`（GitHub `erdtre/board_game_1`）
-- 测试：**232 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
+- 测试：**235 条单测全过**｜`tools/check_content.py` **ERROR 0 / WARN 0**
 - 规模：143 个受版本管理的文件｜技能 12｜标签 48｜单位模板 9｜地图 3｜场景 3
 
 ---
@@ -117,14 +117,14 @@ python -B tools/check_content.py                    # 数据体检
 
 | 文件 | 改动 |
 |---|---|
-| `engine/summon.py`（新） | `spawn()`（落点 + `MIN_UNIT_GAP` 检查 + 日志，**不进本轮顺序**）、`despawn()`（删单位、清 `turn_order`、修 `turn_index`） |
+| `engine/summon.py`（新） | `spawn()`（落点 + `MIN_UNIT_GAP` 检查 + 日志；**2026-12-08 改为插到召唤者后面**，本回合接着行动）、`despawn()`（删单位、清 `turn_order`、修 `turn_index`） |
 | `engine/geometry.py` | `MIN_UNIT_GAP` 挪到这里（`summon` 要用，而它不能 import `actions`，否则成环）；`actions` 转发保持老名字可用 |
 | `engine/effects.py` | `EffectContext.templates`；新 op `summon`（`template`/`side`/`at`/`offset`）和 `despawn`（`target`） |
 | `engine/actions.py` | `use_skill(..., templates=...)` |
 | `data/skills/raise_dead.json`（新） | 「亡者复生」3AP，在自己身边 0.8 米处召一个骷髅兵 |
 | `play.py` / `view.py` | 传 `templates`；捕获 `EffectError`/`SummonError` 并**回滚**（原来失败时只 `history.undo()` 但没赋回 `self.state`，等于没回滚——顺带修了，见 §8 ⑩） |
 | `tools/check_content.py` | `OP_SCHEMA` 补 `summon`/`despawn` |
-| `tests/test_summon.py`（新，16 条） | 生成/间距/不插队/离场清索引/召唤技能/无模板报错 |
+| `tests/test_summon.py`（新，19 条） | 生成/间距/离场清索引/召唤技能/无模板报错/**插到召唤者后面** |
 
 再按你 2026-12-08 的两条设计改了**区域的回合语义**：
 
@@ -207,7 +207,7 @@ python -B tools/check_content.py                    # 数据体检
 | **胜负** | 玩家视角：红方全灭=输，只剩红方=赢 | `factions.outcome(state)` → `"win"` / `"lose"` / `None` |
 | 标签到期 | `on_expire`：**角色标签和地块标签都接上了**（按 1 次结算、不乘层数） | `hooks.run_expire()` / `hooks.run_cell_expire()`；角色走 `turn.end_turn`，地块走 `turn.end_round` |
 | 存档 | 整局快照（棋盘也写进去，自包含） | `GameState.save()` / `GameState.load()`；界面只负责调它和报错 |
-| 运行时增删单位 | 召唤 / 离场 | `summon.spawn()` / `summon.despawn()`；`despawn` 会同时清 `turn_order` 并修正 `turn_index` |
+| 运行时增删单位 | 召唤 / 离场 | `summon.spawn()` / `summon.despawn()`；召唤物**插到召唤者后面**行动，地块召唤物不插队；`despawn` 会同时清 `turn_order` 并修正 `turn_index` |
 
 **单位换算**：`1 米 = 100 像素`（`geometry.PIXELS_PER_METER`）。地图坐标是像素，规则一律用米。
 

@@ -40,6 +40,23 @@ def next_uid(state, prefix: str = "summon") -> str:
     return f"{prefix}{i}"
 
 
+def _insert_after(state, unit: Unit, after: Unit) -> None:
+    """把 `unit` 插进本轮的 `turn_order`，紧跟在 `after` 后面。
+
+    两件事必须一起做，否则会"跳过一个人"或"自己重复行动"：
+    1. 插在 `after` 的下一位；
+    2. 如果插入点不在当前位置之后（`after` 已经行动过了），`turn_index` 要 +1，
+       让"当前行动者"仍然指向同一个人。
+    """
+    order = state.turn_order
+    if not order or after.id not in order:
+        return
+    pos = order.index(after.id) + 1
+    order.insert(pos, unit.id)
+    if pos <= state.turn_index:
+        state.turn_index += 1
+
+
 def spawn(
     state,
     template: UnitTemplate,
@@ -50,12 +67,15 @@ def spawn(
     uid: str | None = None,
     ignore: tuple[Unit, ...] = (),
     book=None,
+    after: Unit | None = None,
 ) -> Unit:
     """在 `cell_id`（默认格心）生成一个单位。
 
     `ignore` 里的单位不参与"太近"检查——召唤自己的召唤物时要把施法者排除，
     否则"从脚边冒出来"永远失败。
     `book` 给了才会结算"凭空出现即进入光环"（见 `auras.on_moved`）。
+    `after` 给了就把新单位**插到它后面**，本回合接着行动（用户 2026-12-08 定）；
+    地块召唤物不插队（它们下一轮才动）。
     """
     if cell_id not in state.board:
         raise SummonError(f"召唤位置 {cell_id!r} 不存在")
@@ -82,6 +102,10 @@ def spawn(
     unit.standing = True
     state.units[unit.id] = unit
     state.validate()
+
+    # 插到召唤者后面：本回合接着行动（地块召唤物不插队，下一轮再排）
+    if after is not None and getattr(unit, "kind", "combatant") == "combatant":
+        _insert_after(state, unit, after)
 
     # 凭空出现 = 所有覆盖到它的光环都算"进入"
     from .auras import on_moved

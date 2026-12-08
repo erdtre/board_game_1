@@ -1,4 +1,4 @@
-"""`summon` / `despawn`（运行时增删单位）的验收测试。
+﻿"""`summon` / `despawn`（运行时增删单位）的验收测试。
 
 对应 HANDOFF §7.6 第 7 项；也是下一步"地块标签改成区域单位"的前置能力。
 
@@ -194,3 +194,45 @@ class TestSummonSkill(SummonCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class TestInsertAfterSummoner(SummonCase):
+    """2026-12-08 定：召唤物插到召唤者后面，本回合接着行动。"""
+
+    def test_01_inserted_right_after_caster(self) -> None:
+        ally = self.add("u2", "c", "red")
+        self.state.turn_order = ["u1", "u2"]
+        self.state.turn_index = 0
+
+        result = actions.use_skill(
+            self.state, "u1", self.skills["raise_dead"], "a", templates=self.templates
+        )
+
+        self.assertTrue(result, result.reason)
+        new_id = next(uid for uid in self.state.units if uid.startswith("summon"))
+        self.assertEqual(self.state.turn_order, ["u1", new_id, "u2"])
+
+        turn.end_turn(self.state)          # 结束 u1 的回合
+        self.assertEqual(turn.current_unit(self.state).id, new_id, "紧接着就该它动")
+
+    def test_02_caster_already_acted_keeps_current(self) -> None:
+        ally = self.add("u2", "c", "red")
+        self.state.turn_order = ["u1", "u2"]
+        self.state.turn_index = 1          # 已经轮到 u2，u1 行动过了
+
+        actions.use_skill(
+            self.state, "u1", self.skills["raise_dead"], "a", templates=self.templates
+        )
+
+        self.assertEqual(turn.current_unit(self.state).id, "u2", "当前行动者不能变")
+        self.assertEqual(self.state.turn_order[1].startswith("summon"), True)
+
+    def test_03_terrain_summon_does_not_insert(self) -> None:
+        self.state.turn_order = ["u1"]
+        self.state.turn_index = 0
+
+        zone_tpl = self.templates["mud_field"]
+        summon.spawn(
+            self.state, zone_tpl, "c", side="neutral", after=self.u1
+        )
+
+        self.assertEqual(self.state.turn_order, ["u1"], "地块召唤物下一轮才排")
